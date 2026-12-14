@@ -22,12 +22,15 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/auth")
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class AuthController {
+
+    private static final Set<Role> SELF_REGISTER_ROLES = Set.of(Role.CLIENT, Role.WORKER);
 
     private final UserRepository userRepository;
     private final ClientProfileRepository clientProfileRepository;
@@ -38,6 +41,14 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterDTO dto) {
+        // Public signup is only for clients and workers. Never trust the requested role:
+        // otherwise anyone could register as ADMIN.
+        if (!SELF_REGISTER_ROLES.contains(dto.getRole())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error","Registration failed",
+                                 "message","Role must be CLIENT or WORKER"));
+        }
+
         try {
             // Check if email already exists
             Optional<User> existingUser = userRepository.findByEmail(dto.getEmail());
@@ -53,7 +64,7 @@ public class AuthController {
                     .email(dto.getEmail())
                     .phone(dto.getPhone())
                     .passwordHash(passwordEncoder.encode(dto.getPassword()))
-                    .role(dto.getRole())  // Use the role from DTO
+                    .role(dto.getRole())  // Checked against SELF_REGISTER_ROLES above
                     .build();
 
             User savedUser = userRepository.save(user);
