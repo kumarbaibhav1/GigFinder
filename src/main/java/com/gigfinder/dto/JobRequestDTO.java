@@ -20,4 +20,6 @@ public class JobRequestDTO {
     private BigDecimal locationLat;
     private BigDecimal locationLng;
     private List<String> imageUrls;
+    /** Instant Hire: alert available workers nearby right away. */
+    private Boolean urgent;
 }

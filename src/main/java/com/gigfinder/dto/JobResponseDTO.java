@@ -22,4 +22,7 @@ public class JobResponseDTO {
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime scheduledAt;
+    private Boolean urgent;
+    /** Only when a job is created: how many workers nearby were alerted. */
+    private Integer alertedWorkers;
 }

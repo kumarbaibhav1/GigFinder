@@ -75,6 +75,11 @@ public class Job {
     @Column(name = "proof_photo_url", columnDefinition = "text")
     private String proofPhotoUrl;
 
+    /** Instant Hire: nearby available workers are alerted at once and see it first. */
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean urgent = false;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

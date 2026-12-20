@@ -56,7 +56,12 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
     <Card className="glass rounded-xl">
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
-          <span>{job.title}</span>
+          <span className="flex items-center gap-2">
+            {job.title}
+            {job.urgent && job.status === 'OPEN' && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-500">Urgent</span>
+            )}
+          </span>
           {job.budget && (
             <span className="text-sm flex items-center gap-1"><DollarSign className="w-4 h-4" />{job.budget}</span>
           )}

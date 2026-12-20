@@ -63,18 +63,50 @@ const Services: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortBy, setSortBy] = useState<'rating' | 'experience'>('rating');
+  const [radiusKm, setRadiusKm] = useState(10);
+  const [nearMe, setNearMe] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
   const postJob = usePostJobLink();
 
   useEffect(() => {
-    Promise.all([axios.get('/api/workers'), axios.get('/api/categories')])
-      .then(([workersRes, categoriesRes]) => {
-        const all: PublicWorker[] = Array.isArray(workersRes.data) ? workersRes.data : [];
+    axios.get('/api/categories')
+      .then(res => setCategories(Array.isArray(res.data) ? res.data : []))
+      .catch(() => {});
+  }, []);
+
+  // Everyone verified, or (near me) only available verified workers within the radius.
+  useEffect(() => {
+    setLoading(true);
+    const request = nearMe
+      ? axios.get('/api/workers/available', { params: { latitude: nearMe.lat, longitude: nearMe.lng, radiusKm } })
+      : axios.get('/api/workers');
+    request
+      .then(res => {
+        const all: PublicWorker[] = Array.isArray(res.data) ? res.data : [];
         setWorkers(all.filter(w => w.verificationStatus === 'VERIFIED'));
-        setCategories(Array.isArray(categoriesRes.data) ? categoriesRes.data : []);
+        setLoadError('');
       })
       .catch(() => setLoadError('Could not load workers. Please try again later.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [nearMe, radiusKm]);
+
+  const findNearMe = () => {
+    if (!navigator.geolocation) {
+      setLoadError('Your browser cannot share its location.');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setNearMe({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+      },
+      () => {
+        setLoadError('Location permission was denied.');
+        setLocating(false);
+      }
+    );
+  };
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -144,6 +176,23 @@ const Services: React.FC = () => {
                 <option key={c.id} value={c.name}>{c.name}</option>
               ))}
             </select>
+            {nearMe ? (
+              <div className="flex items-center gap-2">
+                <select
+                  value={radiusKm}
+                  onChange={e => setRadiusKm(Number(e.target.value))}
+                  className="px-4 py-2 rounded-lg border border-input bg-background"
+                >
+                  {[5, 10, 25, 50].map(km => <option key={km} value={km}>Within {km} km</option>)}
+                </select>
+                <Button variant="outline" onClick={() => setNearMe(null)}>Show everyone</Button>
+              </div>
+            ) : (
+              <Button variant="outline" onClick={findNearMe} disabled={locating}>
+                <MapPin className="w-4 h-4 mr-2" />
+                {locating ? 'Locating...' : 'Available near me'}
+              </Button>
+            )}
             <select
               value={sortBy}
               onChange={e => setSortBy(e.target.value as 'rating' | 'experience')}
@@ -160,7 +209,7 @@ const Services: React.FC = () => {
         {!loading && !loadError && filtered.length === 0 && (
           <p className="text-center text-muted-foreground">
             {workers.length === 0
-              ? 'No verified workers yet.'
+              ? (nearMe ? `No available verified workers within ${radiusKm} km right now.` : 'No verified workers yet.')
               : 'No workers match your search.'}
           </p>
         )}

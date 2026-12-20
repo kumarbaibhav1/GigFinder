@@ -9,11 +9,17 @@ interface Notification {
   timestamp: number
 }
 
-export function useWebSocket(userId?: string) {
+/**
+ * Live notifications for the signed-in user. onMessage (optional) runs for every message, e.g.
+ * to refresh a job list when a new job is announced.
+ */
+export function useWebSocket(userId?: string, onMessage?: (n: Notification) => void) {
   const [client, setClient] = useState<Client | null>(null)
   const [connected, setConnected] = useState(false)
-  const { info, success } = useToast()
+  const { info, success, warning } = useToast()
   const clientRef = useRef<Client | null>(null)
+  const onMessageRef = useRef(onMessage)
+  onMessageRef.current = onMessage
 
   useEffect(() => {
     if (!userId) return
@@ -30,6 +36,7 @@ export function useWebSocket(userId?: string) {
         stompClient.subscribe(`/topic/user/${userId}`, (message) => {
           const notification: Notification = JSON.parse(message.body)
           handleNotification(notification)
+          onMessageRef.current?.(notification)
         })
       },
       onDisconnect: () => {
@@ -64,6 +71,18 @@ export function useWebSocket(userId?: string) {
         break
       case 'NEW_JOB':
         info('New Job Available', notification.data.message)
+        break
+      case 'URGENT_JOB':
+        warning('Urgent job near you', notification.data.message)
+        break
+      case 'PAYMENT_RECEIVED':
+        success('Payment received', notification.data.message)
+        break
+      case 'PAYOUT_SENT':
+        success('Payout sent', notification.data.message)
+        break
+      case 'PAYOUT_REJECTED':
+        warning('Withdrawal returned', notification.data.message)
         break
       default:
         info('Notification', notification.data.message || 'You have a new notification')

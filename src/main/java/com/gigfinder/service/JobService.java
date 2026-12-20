@@ -7,6 +7,7 @@ import com.gigfinder.dto.RatingResponseDTO;
 import com.gigfinder.dto.ReportDTO;
 import com.gigfinder.model.*;
 import com.gigfinder.model.enums.JobStatus;
+import com.gigfinder.model.enums.VerificationStatus;
 import com.gigfinder.model.enums.Role;
 import com.gigfinder.model.enums.AssignmentStatus;
 import com.gigfinder.repository.*;
@@ -90,6 +91,7 @@ public class JobService {
                 .locationLng(request.getLocationLng())
                 .status(JobStatus.OPEN)
                 .client(clientProfile)
+                .urgent(Boolean.TRUE.equals(request.getUrgent()))
                 .build();
 
         // Scheduled time
@@ -107,18 +109,17 @@ public class JobService {
 
         Job savedJob = jobRepository.save(job);
         
-        // Notify nearby workers about new job
-        List<WorkerProfile> nearbyWorkers = getNearbyWorkers(clientProfile.getLocationLat(), clientProfile.getLocationLng());
-        for (WorkerProfile worker : nearbyWorkers) {
-            notificationService.sendNewJobAvailable(worker.getUser().getId(), savedJob.getId(), savedJob.getTitle());
-        }
-        
-        return convertToResponseDTO(savedJob);
+        int alerted = alertWorkers(savedJob, clientProfile);
+
+        JobResponseDTO response = convertToResponseDTO(savedJob);
+        response.setAlertedWorkers(alerted);
+        return response;
     }
 
     public List<JobResponseDTO> getAllOpenJobs() {
         return jobRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN)
                 .stream()
+                .sorted(URGENT_FIRST)
                 .map(this::convertToResponseDTO)
                 .collect(Collectors.toList());
     }
@@ -445,6 +446,7 @@ public class JobService {
             minLat, maxLat, minLon, maxLon, JobStatus.OPEN);
         
         return nearbyJobs.stream()
+                .sorted(URGENT_FIRST)
                 .map(this::convertToResponseDTO)
                 .collect(Collectors.toList());
     }
@@ -616,7 +618,7 @@ public class JobService {
         // Get jobs within worker's service radius
         double latitude = workerProfile.getLocationLat().doubleValue();
         double longitude = workerProfile.getLocationLng().doubleValue();
-        double radiusKm = workerProfile.getRadiusKm().doubleValue();
+        double radiusKm = workerProfile.getRadiusKm() != null ? workerProfile.getRadiusKm().doubleValue() : 10.0;
 
         return getNearbyJobs(latitude, longitude, radiusKm);
     }
@@ -674,31 +676,65 @@ public class JobService {
         return categories;
     }
     
-    private List<WorkerProfile> getNearbyWorkers(BigDecimal clientLat, BigDecimal clientLng) {
-        if (clientLat == null || clientLng == null) {
-            return List.of(); // Return empty list if client location not set
+    /** At most this many workers are alerted about one job. */
+    private static final int MAX_ALERTS = 50;
+
+    /**
+     * Tells workers about a new job: available, verified workers whose own service radius covers
+     * the job's location (the job's coordinates, else the client's saved location), nearest
+     * first, preferring those whose skills mention the job's category. Urgent jobs (Instant Hire)
+     * get a saved notification as well as the live alert. Returns how many were alerted.
+     */
+    private int alertWorkers(Job job, ClientProfile client) {
+        BigDecimal lat = job.getLocationLat() != null ? job.getLocationLat() : client.getLocationLat();
+        BigDecimal lng = job.getLocationLng() != null ? job.getLocationLng() : client.getLocationLng();
+        if (lat == null || lng == null) {
+            return 0;
         }
-        
-        double latitude = clientLat.doubleValue();
-        double longitude = clientLng.doubleValue();
-        double searchRadius = 10.0; // 10 km radius
-        
-        // Calculate bounding box for radius search
-        double latDelta = searchRadius / 111.0; // 1 degree latitude ≈ 111 km
-        double lonDelta = searchRadius / (111.0 * Math.cos(Math.toRadians(latitude)));
-        
-        double minLat = latitude - latDelta;
-        double maxLat = latitude + latDelta;
-        double minLon = longitude - lonDelta;
-        double maxLon = longitude + lonDelta;
-        
-        return workerProfileRepository.findByLocationWithinBounds(
-            BigDecimal.valueOf(minLat), 
-            BigDecimal.valueOf(maxLat), 
-            BigDecimal.valueOf(minLon), 
-            BigDecimal.valueOf(maxLon)
-        );
+        double jobLat = lat.doubleValue();
+        double jobLng = lng.doubleValue();
+
+        List<WorkerProfile> inRange = workerProfileRepository
+                .findByVerificationStatusAndIsAvailableTrue(VerificationStatus.VERIFIED).stream()
+                .filter(w -> w.getLocationLat() != null && w.getLocationLng() != null && w.getUser() != null)
+                .filter(w -> distanceTo(w, jobLat, jobLng) <= (w.getRadiusKm() != null ? w.getRadiusKm() : 10))
+                .sorted(java.util.Comparator.comparingDouble(w -> distanceTo(w, jobLat, jobLng)))
+                .collect(Collectors.toList());
+
+        String category = job.getCategory() != null ? job.getCategory().getName().toLowerCase() : null;
+        if (category != null) {
+            List<WorkerProfile> skilled = inRange.stream()
+                    .filter(w -> w.getSkills() != null && w.getSkills().toLowerCase().contains(category))
+                    .collect(Collectors.toList());
+            if (!skilled.isEmpty()) {
+                inRange = skilled;
+            }
+        }
+
+        List<WorkerProfile> chosen = inRange.stream().limit(MAX_ALERTS).collect(Collectors.toList());
+        boolean urgent = Boolean.TRUE.equals(job.getUrgent());
+        for (WorkerProfile worker : chosen) {
+            if (urgent) {
+                notificationService.notify(worker.getUser(), "URGENT_JOB", "Urgent job near you",
+                        "'" + job.getTitle() + "' needs someone now"
+                                + (job.getBudget() != null ? " (₹" + job.getBudget().toPlainString() + ")" : ""),
+                        java.util.Map.of("jobId", job.getId(), "jobTitle", job.getTitle()));
+            } else {
+                notificationService.sendNewJobAvailable(worker.getUser().getId(), job.getId(), job.getTitle());
+            }
+        }
+        return chosen.size();
     }
+
+    private static double distanceTo(WorkerProfile w, double lat, double lng) {
+        return com.gigfinder.util.GeoUtil.distanceKm(lat, lng,
+                w.getLocationLat().doubleValue(), w.getLocationLng().doubleValue());
+    }
+
+    /** Urgent jobs first, then newest first. */
+    private static final java.util.Comparator<Job> URGENT_FIRST = java.util.Comparator
+            .comparing((Job j) -> !Boolean.TRUE.equals(j.getUrgent()))
+            .thenComparing(Job::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()));
     
     private RatingResponseDTO convertToRatingResponseDTO(Rating rating) {
         return RatingResponseDTO.builder()
@@ -724,6 +760,7 @@ public class JobService {
                 .status(job.getStatus().toString())
                 .createdAt(job.getCreatedAt())
                 .scheduledAt(job.getScheduledAt())
+                .urgent(Boolean.TRUE.equals(job.getUrgent()))
                 .build();
     }
 }

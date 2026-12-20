@@ -12,6 +12,9 @@ import {
 } from 'lucide-react'
 import axios from 'axios'
 import JobCard from '../../components/JobCard'
+import WorkerProfilePanel from '../../components/WorkerProfilePanel'
+import { useAuth } from '../../lib/auth'
+import { useWebSocket } from '../../hooks/useWebSocket'
 import JobFilters, { JobFilters as JobFiltersType } from '../../components/JobFilters'
 import { Button } from '../../components/ui/Button'
 
@@ -24,13 +27,19 @@ type Job = {
   categoryName?: string;
   address?: string;
   createdAt?: string;
+  urgent?: boolean;
 }
 
 export default function WorkerDashboard() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [filteredJobs, setFilteredJobs] = useState<Job[]>([])
   const [myJobs, setMyJobs] = useState<Job[]>([])
-  const [activeTab, setActiveTab] = useState<'available' | 'my-jobs'>('available')
+  const [activeTab, setActiveTab] = useState<'available' | 'my-jobs' | 'profile'>('available')
+  const { user } = useAuth()
+  // New and urgent jobs nearby show up without a manual refresh.
+  useWebSocket(user ? String(user.id) : undefined, n => {
+    if (n.type === 'NEW_JOB' || n.type === 'URGENT_JOB') refreshJobs()
+  })
   const [categories, setCategories] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -98,6 +107,8 @@ export default function WorkerDashboard() {
     
     // Sort
     filtered.sort((a, b) => {
+      // Urgent (Instant Hire) jobs stay on top whatever the sort.
+      if (!!a.urgent !== !!b.urgent) return a.urgent ? -1 : 1
       let comparison = 0
       switch (filters.sortBy) {
         case 'budget':
@@ -228,6 +239,19 @@ export default function WorkerDashboard() {
                   My Jobs ({myJobs.length})
                 </div>
               </button>
+              <button
+                onClick={() => setActiveTab('profile')}
+                className={`flex-1 py-3 px-4 rounded-lg font-medium text-sm transition-all ${
+                  activeTab === 'profile'
+                    ? 'gradient-bg text-white shadow-lg'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-2">
+                  <MapPin className="w-4 h-4" />
+                  Profile & Verification
+                </div>
+              </button>
             </div>
           </div>
         </motion.div>
@@ -276,6 +300,18 @@ export default function WorkerDashboard() {
                   )}
                 </div>
               )}
+            </motion.div>
+          )}
+
+          {activeTab === 'profile' && (
+            <motion.div
+              key="profile"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.3 }}
+            >
+              <WorkerProfilePanel />
             </motion.div>
           )}
 

@@ -44,8 +44,23 @@ class PostgresSchemaTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @Test
     void migrationsMatchTheEntitiesOnPostgres() {
         assertTrue(categoryRepository.count() >= 7, "seeded categories should be present");
+    }
+
+    /** V5 (a Java migration) must have swapped PostgreSQL's auto-named check for the new one. */
+    @Test
+    void documentTypesAllowAddressProof() {
+        java.util.List<String> checks = jdbc.queryForList(
+                "SELECT cc.check_clause FROM information_schema.table_constraints tc "
+                        + "JOIN information_schema.check_constraints cc ON cc.constraint_name = tc.constraint_name "
+                        + "WHERE tc.table_name = 'documents' AND cc.check_clause LIKE '%AADHAAR_CARD%'",
+                String.class);
+        org.junit.jupiter.api.Assertions.assertEquals(1, checks.size(), "exactly one type check: " + checks);
+        assertTrue(checks.get(0).contains("ADDRESS_PROOF"), checks.get(0));
     }
 }

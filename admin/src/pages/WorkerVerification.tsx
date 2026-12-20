@@ -20,6 +20,22 @@ interface Worker {
   documents: Document[]
 }
 
+// Files need the admin's login token, which a plain link wouldn't send: fetch the file and
+// open it from memory instead.
+async function openDocument(fileUrl: string) {
+  const tab = window.open('', '_blank')
+  try {
+    const name = fileUrl.split('/').pop()
+    const res = await axios.get(`/api/files/${name}`, { responseType: 'blob' })
+    const url = URL.createObjectURL(res.data)
+    if (tab) tab.location.href = url
+    else window.location.href = url
+  } catch {
+    tab?.close()
+    alert('Could not open the document.')
+  }
+}
+
 export default function WorkerVerification() {
   const [workers, setWorkers] = useState<Worker[]>([])
   const [loading, setLoading] = useState(true)
@@ -206,14 +222,13 @@ export default function WorkerVerification() {
                                 {doc.verificationStatus}
                               </div>
                             </div>
-                            <a
-                              href={`/api/files/${doc.fileUrl}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => openDocument(doc.fileUrl)}
                               className="text-blue-600 hover:text-blue-800 text-sm underline"
                             >
                               View Document
-                            </a>
+                            </button>
                           </div>
                         ))}
                       </div>

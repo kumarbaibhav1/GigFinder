@@ -19,7 +19,8 @@ import java.util.UUID;
 @Service
 public class FileUploadService {
 
-    private static final String UPLOAD_DIR = "uploads/documents/";
+    /** Where uploads are stored, relative to the working directory; also the prefix of every stored URL. */
+    public static final String UPLOAD_DIR = "uploads/documents/";
 
     /** Allowed extension -> content type the browser must report for it. */
     private static final Map<String, String> ALLOWED = Map.of(

@@ -53,6 +53,8 @@ export default function ClientDashboard() {
     locationLng: '',
     scheduledAt: '',
   })
+  const [urgent, setUrgent] = useState(false)
+  const [postedNote, setPostedNote] = useState('')
   const [images, setImages] = useState<File[]>([])
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [showCustom, setShowCustom] = useState(false)
@@ -106,6 +108,7 @@ export default function ClientDashboard() {
         locationLat: form.locationLat ? Number(form.locationLat) : undefined,
         locationLng: form.locationLng ? Number(form.locationLng) : undefined,
         scheduledAt: form.scheduledAt || undefined,
+        urgent: urgent || undefined,
         imageUrls: [] as string[]
       }
 
@@ -133,6 +136,14 @@ export default function ClientDashboard() {
       setImages([])
       setShowCustom(false)
       setShowJobForm(false)
+      setUrgent(false)
+      setPostedNote(created.urgent
+        ? (created.alertedWorkers
+            ? `Instant Hire: ${created.alertedWorkers} available ${created.alertedWorkers === 1 ? 'worker' : 'workers'} nearby ${created.alertedWorkers === 1 ? 'was' : 'were'} alerted.`
+            : 'Your job is posted as urgent, but no available verified worker covers that location right now.')
+        : created.alertedWorkers
+          ? `Job posted. ${created.alertedWorkers} nearby ${created.alertedWorkers === 1 ? 'worker was' : 'workers were'} notified.`
+          : 'Job posted.')
     } catch (e: any) {
       const data = e?.response?.data
       const message = typeof data === 'string' ? data : data?.error || data?.message
@@ -299,6 +310,16 @@ export default function ClientDashboard() {
                 </div>
                 <Button variant="outline" onClick={captureLocation} className="w-full">Use Current Location</Button>
 
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={urgent} onChange={e => setUrgent(e.target.checked)} />
+                  <span>
+                    <span className="font-medium">Urgent: Instant Hire</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Alert available verified workers near the job right now. Set the job's location above.
+                    </span>
+                  </span>
+                </label>
+
                 <div>
                   <label className="text-sm font-medium mb-2 block">Preferred Date & Time</label>
                   <Input 
@@ -338,6 +359,7 @@ export default function ClientDashboard() {
               animate={{ opacity: 1, x: 0 }}
             >
               <h2 className="text-xl font-semibold mb-6">My Jobs</h2>
+              {postedNote && <p className="text-sm text-green-500 -mt-4 mb-4">{postedNote}</p>}
               
               <div className="space-y-4">
                 {jobs.map((job, index) => (

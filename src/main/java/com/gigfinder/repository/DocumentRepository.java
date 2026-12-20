@@ -11,4 +11,5 @@ import java.util.List;
 public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findByWorker(WorkerProfile worker);
     List<Document> findByWorkerOrderByCreatedAtDesc(WorkerProfile worker);
+    List<Document> findByFileUrl(String fileUrl);
 }

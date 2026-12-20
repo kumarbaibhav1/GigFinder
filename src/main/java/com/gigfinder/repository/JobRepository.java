@@ -20,8 +20,10 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     List<Job> findByCategoryId(Long categoryId);
     List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status);
     
-    @Query("SELECT j FROM Job j JOIN j.client c WHERE c.locationLat BETWEEN :minLat AND :maxLat " +
-           "AND c.locationLng BETWEEN :minLon AND :maxLon " +
+    /** Jobs in a lat/lng box, located by the job's own coordinates or else its client's. */
+    @Query("SELECT j FROM Job j JOIN j.client c " +
+           "WHERE COALESCE(j.locationLat, c.locationLat) BETWEEN :minLat AND :maxLat " +
+           "AND COALESCE(j.locationLng, c.locationLng) BETWEEN :minLon AND :maxLon " +
            "AND j.status = :status")
     List<Job> findByLocationWithinBounds(
         @Param("minLat") double minLat, 
@@ -34,6 +36,9 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     long countByStatusIn(java.util.Collection<JobStatus> statuses);
 
     long countByWorkerAndStatus(User worker, JobStatus status);
+
+    List<Job> findByProofPhotoUrl(String proofPhotoUrl);
+    List<Job> findByPhotosJsonContaining(String fileUrl);
 
     /** Where jobs were posted since a date: the job's own coordinates, else its client's saved location. */
     @Query("SELECT COALESCE(j.locationLat, c.locationLat), COALESCE(j.locationLng, c.locationLng) " +

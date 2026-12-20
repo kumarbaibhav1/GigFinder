@@ -3,8 +3,10 @@ package com.gigfinder.controller;
 import com.gigfinder.dto.WorkerProfileDTO;
 import com.gigfinder.dto.WorkerProfileUpdateDTO;
 import com.gigfinder.dto.WorkerPublicDTO;
+import com.gigfinder.model.Document;
 import com.gigfinder.model.User;
 import com.gigfinder.model.WorkerProfile;
+import com.gigfinder.model.enums.DocumentType;
 import com.gigfinder.model.enums.Role;
 import com.gigfinder.model.enums.VerificationStatus;
 import com.gigfinder.repository.UserRepository;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Worker profiles. Responses are DTOs, never the WorkerProfile entity: the entity carries
@@ -33,6 +37,7 @@ public class WorkerController {
 
     private final WorkerProfileRepository workerProfileRepository;
     private final UserRepository userRepository;
+    private final com.gigfinder.repository.DocumentRepository documentRepository;
 
     /**
      * Creates or updates the signed-in worker's own profile. Only the fields in
@@ -92,14 +97,53 @@ public class WorkerController {
         return withMyProfile(profile -> ResponseEntity.ok(WorkerProfileDTO.from(profile)));
     }
 
+    /**
+     * Asks the admins to verify this worker. Needs an uploaded Aadhaar card and an address proof
+     * (POST /api/upload/document; a driving licence or passport also counts as address proof).
+     * Body: {"aadhaarNumber": 12 digits, "panNumber": optional}. The numbers are kept for the
+     * admins and only ever shown masked to the worker.
+     */
     @PutMapping("/verification")
-    public ResponseEntity<?> updateVerification(@RequestBody Map<String, String> documents) {
+    public ResponseEntity<?> requestVerification(@RequestBody Map<String, String> body) {
         return withMyProfile(profile -> {
-            if (documents.containsKey("aadhaar") && documents.containsKey("addressProof")) {
-                profile.setVerificationStatus(VerificationStatus.PENDING);
+            if (profile.getVerificationStatus() == VerificationStatus.VERIFIED) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Your profile is already verified"));
             }
+            String aadhaar = body.get("aadhaarNumber") == null ? "" : body.get("aadhaarNumber").replaceAll("[\\s-]", "");
+            if (!aadhaar.matches("\\d{12}")) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Enter your 12-digit Aadhaar number"));
+            }
+            String pan = body.get("panNumber") == null ? "" : body.get("panNumber").trim().toUpperCase();
+            if (!pan.isEmpty() && !pan.matches("[A-Z]{5}[0-9]{4}[A-Z]")) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid PAN (format ABCDE1234F)"));
+            }
+            Set<DocumentType> uploaded = documentRepository.findByWorker(profile).stream()
+                    .map(Document::getType).collect(Collectors.toSet());
+            boolean hasAddressProof = uploaded.contains(DocumentType.ADDRESS_PROOF)
+                    || uploaded.contains(DocumentType.DRIVING_LICENSE) || uploaded.contains(DocumentType.PASSPORT);
+            if (!uploaded.contains(DocumentType.AADHAAR_CARD) || !hasAddressProof) {
+                return ResponseEntity.badRequest().body(Map.of("error",
+                        "Upload your Aadhaar card and an address proof first"));
+            }
+            profile.setAadhaarNumber(aadhaar);
+            if (!pan.isEmpty()) {
+                profile.setPanNumber(pan);
+            }
+            profile.setVerificationStatus(VerificationStatus.PENDING_FULL);
             return ResponseEntity.ok(WorkerProfileDTO.from(workerProfileRepository.save(profile)));
         });
+    }
+
+    /** The documents this worker has uploaded, and where each stands. */
+    @GetMapping("/me/documents")
+    public ResponseEntity<?> myDocuments() {
+        return withMyProfile(profile -> ResponseEntity.ok(
+                documentRepository.findByWorkerOrderByCreatedAtDesc(profile).stream().map(d -> Map.of(
+                        "id", d.getId(),
+                        "type", d.getType().name(),
+                        "verificationStatus", d.getVerificationStatus().name(),
+                        "createdAt", String.valueOf(d.getCreatedAt())))
+                        .toList()));
     }
 
     @PutMapping("/availability")
