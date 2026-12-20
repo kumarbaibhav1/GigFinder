@@ -11,6 +11,9 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -36,8 +39,20 @@ public class SecurityConfig {
         http
           .csrf(csrf -> csrf.disable())
           .cors(cors -> {})
-          // SAMEORIGIN rather than off: the dev-only H2 console needs frames, nothing else does.
-          .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+          .headers(headers -> headers
+              // SAMEORIGIN rather than off: the dev-only H2 console needs frames, nothing else does.
+              .frameOptions(frame -> frame.sameOrigin())
+              // The API only returns data (JSON, uploaded files), so its responses may load or
+              // run nothing and can't be framed. Not for the H2 console or the SockJS endpoint,
+              // which are HTML pages. The web apps get their own policy (see their vite.config.ts
+              // and nginx.conf).
+              .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                  request -> {
+                      String path = request.getRequestURI().substring(request.getContextPath().length());
+                      return !path.startsWith("/h2-console") && !path.startsWith("/ws");
+                  },
+                  new StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")))
+              .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
           .userDetailsService(userDetailsService) // ➤ this tells Spring to use your UserDetailsService
           .authorizeHttpRequests(auth -> auth
               // Public endpoints
@@ -100,6 +115,9 @@ public class SecurityConfig {
                           .requestMatchers(HttpMethod.GET, "/api/wallet/transactions").authenticated()
                           // Admin endpoints (restricted to admin users)
                           .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                          // Monitoring: the up/down check is public, everything else is for admins
+                          .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                          .requestMatchers("/actuator/**").hasRole("ADMIN")
                           .anyRequest().authenticated()
           )
           .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

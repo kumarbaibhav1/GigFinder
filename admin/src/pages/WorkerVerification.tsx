@@ -21,15 +21,30 @@ interface Worker {
 }
 
 // Files need the admin's login token, which a plain link wouldn't send: fetch the file and
-// open it from memory instead.
+// open it from memory instead. Images open in a new tab. PDFs are downloaded: a page opened
+// from memory inherits this app's security policy, which allows no plugins and so may stop
+// the browser's PDF viewer.
 async function openDocument(fileUrl: string) {
-  const tab = window.open('', '_blank')
+  const name = fileUrl.split('/').pop() || 'document'
+  const isPdf = name.toLowerCase().endsWith('.pdf')
+  // Open the tab now, while the click still counts, so popup blockers allow it.
+  const tab = isPdf ? null : window.open('', '_blank')
   try {
-    const name = fileUrl.split('/').pop()
     const res = await axios.get(`/api/files/${name}`, { responseType: 'blob' })
     const url = URL.createObjectURL(res.data)
-    if (tab) tab.location.href = url
-    else window.location.href = url
+    if (isPdf) {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } else if (tab) {
+      tab.location.href = url
+    } else {
+      window.location.href = url
+    }
   } catch {
     tab?.close()
     alert('Could not open the document.')

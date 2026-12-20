@@ -1,0 +1,66 @@
+# GigFinder with PostgreSQL, in containers (needs Docker with Compose v2).
+#   1. cp .env.example .env    and fill in at least DB_PASSWORD and JWT_SECRET
+#   2. docker compose up -d --build
+# Then open:
+#   Customer app  http://localhost:5173
+#   Admin panel   http://localhost:5174
+#   API           http://localhost:8081   (status: http://localhost:8081/actuator/health)
+# Data (database, uploaded files) is kept in volumes; "docker compose down -v" deletes it.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gigfinder
+      POSTGRES_USER: gigfinder
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gigfinder -d gigfinder"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://db:5432/gigfinder
+      DB_USERNAME: gigfinder
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters)}
+      PAYOUT_ENCRYPTION_KEY: ${PAYOUT_ENCRYPTION_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PHONE: ${ADMIN_PHONE:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:5174}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-10}
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "8081:8081"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+  admin:
+    build: ./admin
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5174:80"
+
+volumes:
+  db-data:
+  uploads:

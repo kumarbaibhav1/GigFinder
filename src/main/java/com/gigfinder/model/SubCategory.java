@@ -2,11 +2,15 @@ package com.gigfinder.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.io.Serializable;
 import java.time.OffsetDateTime;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 @Entity @Table(name = "sub_categories")
-public class SubCategory {
+public class SubCategory implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     
     @Id 
     @GeneratedValue(strategy = GenerationType.IDENTITY)

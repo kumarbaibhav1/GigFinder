@@ -8,3 +8,4 @@ target/
 tools/
 all-files.txt
 uploads/
+.env

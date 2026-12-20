@@ -1,0 +1,4 @@
+# The API image needs only the Maven project; the web apps have their own images.
+*
+!pom.xml
+!src

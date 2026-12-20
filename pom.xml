@@ -19,10 +19,9 @@
     <packaging>jar</packaging>
 
     <properties>
-        <java.version>21</java.version>
+        <!-- Builds and runs on Java 17 or newer. -->
+        <java.version>17</java.version>
         <flyway.version>10.17.0</flyway.version>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
         <start-class>com.gigfinder.GigFinderApplication</start-class>
     </properties>
 
@@ -89,6 +88,18 @@
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
 
+        <!-- Health checks and metrics (/actuator/health, /actuator/metrics) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Spring's cache abstraction: in memory by default, Redis when configured -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -134,7 +145,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Remove old JAXB dependencies - not needed for Java 21 -->
     </dependencies>
 
     <build>
@@ -157,14 +167,21 @@
                         </exclude>
                     </excludes>
                 </configuration>
+                <executions>
+                    <!-- Version and build time for /actuator/info -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <source>21</source>
-                    <target>21</target>
+                    <release>${java.version}</release>
                 </configuration>
             </plugin>
         </plugins>

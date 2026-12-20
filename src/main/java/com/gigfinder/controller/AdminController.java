@@ -9,9 +9,10 @@ import com.gigfinder.model.enums.Role;
 import com.gigfinder.repository.JobRepository;
 import com.gigfinder.repository.UserRepository;
 import com.gigfinder.repository.WorkerProfileRepository;
-import com.gigfinder.repository.CategoryRepository;
+import com.gigfinder.service.CategoryService;
 import com.gigfinder.repository.DocumentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
 @RestController
@@ -40,7 +42,7 @@ public class AdminController {
     private DocumentRepository documentRepository;
 
     @Autowired
-    private CategoryRepository categoryRepository;
+    private CategoryService categoryService;
 
     @Autowired
     private com.gigfinder.service.NotificationService notificationService;
@@ -444,30 +446,49 @@ public class AdminController {
     }
 
     // ===== Category management =====
+    // Through CategoryService, which keeps the public category list's cache up to date.
     @GetMapping("/categories")
     public ResponseEntity<List<Category>> listCategories() {
-        return ResponseEntity.ok(categoryRepository.findAll());
+        return ResponseEntity.ok(categoryService.findAll());
     }
 
     @PostMapping("/categories")
-    public ResponseEntity<Category> createCategory(@RequestBody Map<String, String> body) {
-        String name = body.get("name");
-        Category c = new Category();
-        c.setName(name);
-        return ResponseEntity.ok(categoryRepository.save(c));
+    public ResponseEntity<?> createCategory(@RequestBody Map<String, String> body) {
+        String name = categoryName(body);
+        if (name == null) return ResponseEntity.badRequest().body(Map.of("error", "Name is required (at most 100 characters)"));
+        try {
+            return ResponseEntity.ok(categoryService.create(name));
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.status(409).body(Map.of("error", "A category with this name already exists"));
+        }
     }
 
     @PutMapping("/categories/{id}")
-    public ResponseEntity<Category> updateCategory(@PathVariable Long id, @RequestBody Map<String, String> body) {
-        String name = body.get("name");
-        Category c = categoryRepository.findById(id).orElseThrow(() -> new RuntimeException("Category not found"));
-        c.setName(name);
-        return ResponseEntity.ok(categoryRepository.save(c));
+    public ResponseEntity<?> updateCategory(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        String name = categoryName(body);
+        if (name == null) return ResponseEntity.badRequest().body(Map.of("error", "Name is required (at most 100 characters)"));
+        try {
+            return ResponseEntity.ok(categoryService.rename(id, name));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(404).body(Map.of("error", "Category not found"));
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.status(409).body(Map.of("error", "A category with this name already exists"));
+        }
     }
 
     @DeleteMapping("/categories/{id}")
     public ResponseEntity<?> deleteCategory(@PathVariable Long id) {
-        categoryRepository.deleteById(id);
+        try {
+            categoryService.delete(id);
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.status(409).body(Map.of("error", "This category still has sub-categories"));
+        }
         return ResponseEntity.ok(Map.of("message", "Category deleted"));
+    }
+
+    private static String categoryName(Map<String, String> body) {
+        String name = body == null ? null : body.get("name");
+        if (name == null || name.isBlank() || name.trim().length() > 100) return null;
+        return name.trim();
     }
 }
