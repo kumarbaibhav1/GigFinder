@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/Card'
 import { Button } from './ui/Button'
 import { MapPin, DollarSign, Clock, CheckCircle, Navigation, KeyRound } from 'lucide-react'
 import axios from 'axios'
+import ReportButton from './ReportModal'
 
 export default function JobCard({ job, onUpdate, showActions = true }: { job: any; onUpdate?: () => void; showActions?: boolean }) {
   const [showCompleteModal, setShowCompleteModal] = useState(false)
@@ -77,6 +78,11 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
                 <Button variant="gradient" onClick={openComplete}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
               </>
             )}
+          </div>
+        )}
+        {showActions && job.status !== 'CANCELLED' && (
+          <div className="mt-3">
+            <ReportButton jobId={job.id} against="customer" />
           </div>
         )}
 

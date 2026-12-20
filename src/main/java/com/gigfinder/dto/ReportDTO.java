@@ -5,8 +5,11 @@ import com.gigfinder.model.enums.ReportStatus;
 
 public class ReportDTO {
     
-    @NotNull(message = "Reported user ID is required")
+    /** Who is reported. Optional when jobId is given: then it's the other person on that job. */
     private Long reportedUserId;
+
+    /** The job the report is about. */
+    private Long jobId;
     
     @NotNull(message = "Report reason is required")
     @NotEmpty(message = "Report reason cannot be empty")
@@ -25,6 +28,9 @@ public class ReportDTO {
         this.additionalDetails = additionalDetails;
     }
     
+    public Long getJobId() { return jobId; }
+    public void setJobId(Long jobId) { this.jobId = jobId; }
+
     public Long getReportedUserId() { return reportedUserId; }
     public void setReportedUserId(Long reportedUserId) { this.reportedUserId = reportedUserId; }
     

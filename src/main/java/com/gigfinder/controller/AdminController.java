@@ -48,6 +48,9 @@ public class AdminController {
     @Autowired
     private com.gigfinder.repository.PaymentRepository paymentRepository;
 
+    @Autowired
+    private com.gigfinder.repository.ReportRepository reportRepository;
+
     private static final int TIMESERIES_DAYS = 14;
 
     @GetMapping("/dashboard")
@@ -177,28 +180,49 @@ public class AdminController {
         }
     }
 
+    /**
+     * Where demand is: jobs posted in the last {@code days} days (default 90), grouped into cells
+     * of 0.1 degree (about 11 km), busiest first. A job without its own coordinates counts at its
+     * client's saved location; jobs with neither are left out.
+     */
     @GetMapping("/jobs/heatmap")
-    public ResponseEntity<List<Map<String, Object>>> getJobHeatmap() {
-        try {
-            List<Map<String, Object>> heatmapData = List.of(
-                    new HashMap<>(Map.of("lat", 28.6139, "lng", 77.2090, "count", 15)), // Delhi
-                    new HashMap<>(Map.of("lat", 19.0760, "lng", 72.8777, "count", 12)), // Mumbai
-                    new HashMap<>(Map.of("lat", 12.9716, "lng", 77.5946, "count", 8))   // Bangalore
-            );
-            return ResponseEntity.ok(heatmapData);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().build();
+    public ResponseEntity<List<Map<String, Object>>> getJobHeatmap(
+            @RequestParam(defaultValue = "90") int days) {
+        int window = Math.max(1, Math.min(days, 365));
+        Map<String, double[]> cells = new HashMap<>();   // key -> {lat, lng, count}
+        for (Object[] row : jobRepository.findJobCoordinatesSince(LocalDateTime.now().minusDays(window))) {
+            if (row[0] == null || row[1] == null) continue;
+            double lat = Math.round(((Number) row[0]).doubleValue() * 10) / 10.0;
+            double lng = Math.round(((Number) row[1]).doubleValue() * 10) / 10.0;
+            cells.computeIfAbsent(lat + "," + lng, k -> new double[]{lat, lng, 0})[2]++;
         }
+        List<Map<String, Object>> heatmap = cells.values().stream()
+                .sorted((a, b) -> Double.compare(b[2], a[2]))
+                .limit(100)
+                .map(c -> Map.<String, Object>of("lat", c[0], "lng", c[1], "count", (long) c[2]))
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(heatmap);
     }
 
+    /** The ten best-rated verified workers, with how many jobs each has completed. */
     @GetMapping("/workers/leaderboard")
-    public ResponseEntity<List<WorkerProfile>> getWorkerLeaderboard() {
-        try {
-            List<WorkerProfile> topWorkers = workerProfileRepository.findTop10ByOrderByRatingAvgDesc();
-            return ResponseEntity.ok(topWorkers);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().build();
-        }
+    public ResponseEntity<List<Map<String, Object>>> getWorkerLeaderboard() {
+        List<Map<String, Object>> leaderboard = workerProfileRepository
+                .findTop10ByVerificationStatusAndRatingAvgIsNotNullOrderByRatingAvgDesc(VerificationStatus.VERIFIED)
+                .stream()
+                .map(w -> {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("workerId", w.getId());
+                    m.put("userId", w.getUser().getId());
+                    m.put("name", w.getUser().getName());
+                    m.put("skills", w.getSkills());
+                    m.put("ratingAvg", w.getRatingAvg());
+                    m.put("completedJobs", jobRepository.countByWorkerAndStatus(
+                            w.getUser(), com.gigfinder.model.enums.JobStatus.COMPLETED));
+                    return m;
+                })
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(leaderboard);
     }
 
     @GetMapping("/users")
@@ -212,6 +236,7 @@ public class AdminController {
                 m.put("email", u.getEmail());
                 m.put("phone", u.getPhone());
                 m.put("role", u.getRole());
+                m.put("banned", Boolean.TRUE.equals(u.getBanned()));
                 return m;
             }).collect(Collectors.toList());
             return ResponseEntity.ok(response);
@@ -258,21 +283,70 @@ public class AdminController {
         }
     }
 
+    /**
+     * Reports users have filed, newest first, optionally only one status. Each row says how many
+     * reports the reported person has in total, so repeat offenders stand out.
+     */
     @GetMapping("/fraud/reports")
-    public ResponseEntity<List<Map<String, Object>>> getFraudReports() {
+    public ResponseEntity<?> getFraudReports(@RequestParam(required = false) String status) {
+        List<com.gigfinder.model.Report> reports;
+        if (status == null || status.isBlank()) {
+            reports = reportRepository.findAllByOrderByCreatedAtDesc();
+        } else {
+            com.gigfinder.model.enums.ReportStatus wanted = parseReportStatus(status);
+            if (wanted == null) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Unknown report status: " + status));
+            }
+            reports = reportRepository.findByStatusOrderByCreatedAtDesc(wanted);
+        }
+        Map<Long, Long> reportsPerUser = new HashMap<>();
+        List<Map<String, Object>> rows = reports.stream().map(r -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", r.getId());
+            m.put("reason", r.getReason());
+            m.put("status", r.getStatus().name());
+            m.put("createdAt", r.getCreatedAt());
+            m.put("reporterId", r.getReporter().getId());
+            m.put("reporterName", r.getReporter().getName());
+            User reported = r.getReported();
+            m.put("reportedUserId", reported.getId());
+            m.put("reportedName", reported.getName());
+            m.put("reportedEmail", reported.getEmail());
+            m.put("reportedRole", reported.getRole().name());
+            m.put("reportedBanned", Boolean.TRUE.equals(reported.getBanned()));
+            m.put("reportsAgainstUser", reportsPerUser.computeIfAbsent(
+                    reported.getId(), id -> reportRepository.countByReported(reported)));
+            m.put("jobId", r.getJob() != null ? r.getJob().getId() : null);
+            m.put("jobTitle", r.getJob() != null ? r.getJob().getTitle() : null);
+            return m;
+        }).collect(Collectors.toList());
+        return ResponseEntity.ok(rows);
+    }
+
+    /** Move a report along: body {"status": "UNDER_REVIEW" | "RESOLVED" | "DISMISSED" | "OPEN"}. */
+    @PutMapping("/fraud/reports/{reportId}/status")
+    public ResponseEntity<?> updateReportStatus(@PathVariable Long reportId,
+                                                @RequestBody Map<String, String> body) {
+        com.gigfinder.model.enums.ReportStatus status = parseReportStatus(body != null ? body.get("status") : null);
+        if (status == null) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "status must be one of OPEN, UNDER_REVIEW, RESOLVED, DISMISSED"));
+        }
+        return reportRepository.findById(reportId)
+                .<ResponseEntity<?>>map(report -> {
+                    report.setStatus(status);
+                    reportRepository.save(report);
+                    return ResponseEntity.ok(Map.of("id", report.getId(), "status", status.name()));
+                })
+                .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "Report not found")));
+    }
+
+    private static com.gigfinder.model.enums.ReportStatus parseReportStatus(String value) {
+        if (value == null) return null;
         try {
-            List<Map<String, Object>> reports = List.of(
-                    new HashMap<>(Map.of(
-                            "id", 1,
-                            "reportedUser", "user@example.com",
-                            "reason", "Fake job posting",
-                            "status", "PENDING",
-                            "createdAt", LocalDateTime.now().minusDays(1)
-                    ))
-            );
-            return ResponseEntity.ok(reports);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().build();
+            return com.gigfinder.model.enums.ReportStatus.valueOf(value.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

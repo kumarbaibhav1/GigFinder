@@ -31,6 +31,10 @@ public interface WorkerProfileRepository extends JpaRepository<WorkerProfile, Lo
     List<WorkerProfile> findBySkillsContaining(String skill);
     
     List<WorkerProfile> findTop10ByOrderByRatingAvgDesc();
+
+    /** Best-rated verified workers. Unrated workers are left out (PostgreSQL sorts NULL first in DESC). */
+    List<WorkerProfile> findTop10ByVerificationStatusAndRatingAvgIsNotNullOrderByRatingAvgDesc(
+            VerificationStatus status);
     
     @Query("SELECT w FROM WorkerProfile w WHERE w.locationLat BETWEEN :minLat AND :maxLat " +
            "AND w.locationLng BETWEEN :minLng AND :maxLng")

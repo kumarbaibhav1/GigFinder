@@ -14,6 +14,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     List<Report> findByReported(User reported);
     List<Report> findByStatus(ReportStatus status);
     List<Report> findByReporterAndReported(User reporter, User reported);
+    List<Report> findAllByOrderByCreatedAtDesc();
+    List<Report> findByStatusOrderByCreatedAtDesc(ReportStatus status);
+    long countByReported(User reported);
+    boolean existsByReporterAndReportedAndStatusIn(User reporter, User reported,
+                                                   java.util.Collection<ReportStatus> statuses);
 }
 
 

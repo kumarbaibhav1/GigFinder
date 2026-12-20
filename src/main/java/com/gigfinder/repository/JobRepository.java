@@ -33,6 +33,13 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
 
     long countByStatusIn(java.util.Collection<JobStatus> statuses);
 
+    long countByWorkerAndStatus(User worker, JobStatus status);
+
+    /** Where jobs were posted since a date: the job's own coordinates, else its client's saved location. */
+    @Query("SELECT COALESCE(j.locationLat, c.locationLat), COALESCE(j.locationLng, c.locationLng) " +
+           "FROM Job j JOIN j.client c WHERE j.createdAt >= :since")
+    List<Object[]> findJobCoordinatesSince(@Param("since") LocalDateTime since);
+
     /** Jobs a worker has accepted (any status after OPEN), newest first. */
     List<Job> findByWorkerOrderByCreatedAtDesc(User worker);
     

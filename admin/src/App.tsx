@@ -58,7 +58,7 @@ function App() {
                   <Link to="/workers" className="text-muted-foreground hover:text-foreground">Workers</Link>
                   <Link to="/jobs" className="text-muted-foreground hover:text-foreground">Jobs</Link>
                   <Link to="/users" className="text-muted-foreground hover:text-foreground">Users</Link>
-                  <Link to="/disputes" className="text-muted-foreground hover:text-foreground">Disputes</Link>
+                  <Link to="/disputes" className="text-muted-foreground hover:text-foreground">Reports</Link>
                 </div>
               </div>
               <div className="flex items-center space-x-4">

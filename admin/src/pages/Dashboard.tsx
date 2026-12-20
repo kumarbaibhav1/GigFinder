@@ -25,6 +25,26 @@ interface DashboardStats {
   activeJobs: number
 }
 
+interface LeaderboardRow {
+  workerId: number
+  name: string
+  skills?: string
+  ratingAvg: number
+  completedJobs: number
+}
+
+interface HeatCell {
+  lat: number
+  lng: number
+  count: number
+}
+
+function formatCell(c: HeatCell) {
+  const lat = `${Math.abs(c.lat).toFixed(1)}°${c.lat >= 0 ? 'N' : 'S'}`
+  const lng = `${Math.abs(c.lng).toFixed(1)}°${c.lng >= 0 ? 'E' : 'W'}`
+  return `${lat}, ${lng}`
+}
+
 interface RecentJob {
   id: number
   title: string
@@ -55,6 +75,9 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [recentJobs, setRecentJobs] = useState<RecentJob[]>([])
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([])
+  const [heatmap, setHeatmap] = useState<HeatCell[]>([])
+  const [openReports, setOpenReports] = useState(0)
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -64,11 +87,17 @@ export default function Dashboard() {
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
         }
 
-        const [dashboardRes, pendingRes, jobsRes] = await Promise.all([
+        const [dashboardRes, pendingRes, jobsRes, leaderboardRes, heatmapRes, reportsRes] = await Promise.all([
           axios.get('/api/admin/dashboard'),
           axios.get('/api/admin/workers/pending'),
-          axios.get('/api/admin/jobs')
+          axios.get('/api/admin/jobs'),
+          axios.get('/api/admin/workers/leaderboard'),
+          axios.get('/api/admin/jobs/heatmap'),
+          axios.get('/api/admin/fraud/reports', { params: { status: 'OPEN' } })
         ])
+        setLeaderboard(Array.isArray(leaderboardRes.data) ? leaderboardRes.data : [])
+        setHeatmap(Array.isArray(heatmapRes.data) ? heatmapRes.data.slice(0, 6) : [])
+        setOpenReports(Array.isArray(reportsRes.data) ? reportsRes.data.length : 0)
         const jobs: RecentJob[] = Array.isArray(jobsRes.data) ? jobsRes.data : []
         setRecentJobs([...jobs]
           .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
@@ -227,23 +256,87 @@ export default function Dashboard() {
               </div>
             </Link>
 
-            <div className="relative block w-full border-2 border-dashed border-white/20 rounded-xl p-6 text-center">
+            <Link
+              to="/disputes"
+              className="group relative block w-full border-2 border-dashed border-white/20 rounded-xl p-6 text-center hover:border-primary/50 transition-all duration-300 hover:bg-white/5"
+            >
               <div className="flex items-center justify-center mb-4">
-                <div className="w-12 h-12 gradient-bg rounded-xl flex items-center justify-center">
+                <div className="w-12 h-12 gradient-bg rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
                   <TrendingUp className="w-6 h-6 text-white" />
                 </div>
               </div>
-              <div className="text-lg font-medium mb-2">System Reports</div>
+              <div className="text-lg font-medium mb-2">User Reports</div>
               <div className="text-sm text-muted-foreground mb-4">
-                View platform analytics and reports
+                {openReports} open {openReports === 1 ? 'report' : 'reports'} waiting for review
               </div>
-              <div className="text-primary text-sm font-medium">
-                View Reports
-                <ArrowRight className="w-4 h-4 ml-1 inline" />
+              {openReports > 0 && (
+                <div className="absolute top-4 right-4 bg-red-500 text-white text-xs rounded-full h-6 w-6 flex items-center justify-center">
+                  {openReports}
+                </div>
+              )}
+              <div className="flex items-center justify-center text-primary text-sm font-medium">
+                Review Reports
+                <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
               </div>
-            </div>
+            </Link>
           </div>
         </motion.div>
+
+        {/* Leaderboard and demand */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <div className="glass rounded-2xl p-6">
+            <h3 className="text-xl font-semibold mb-4">Top-rated workers</h3>
+            {leaderboard.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No verified worker has been rated yet.</p>
+            ) : (
+              <ol className="space-y-3">
+                {leaderboard.map((w, i) => (
+                  <li key={w.workerId} className="flex items-center justify-between text-sm">
+                    <span>
+                      <span className="text-muted-foreground mr-2">{i + 1}.</span>
+                      <span className="font-medium">{w.name}</span>
+                      {w.skills && <span className="text-xs text-muted-foreground ml-2">{w.skills}</span>}
+                    </span>
+                    <span className="text-muted-foreground">
+                      ★ {Number(w.ratingAvg).toFixed(1)} · {w.completedJobs} done
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+          <div className="glass rounded-2xl p-6">
+            <h3 className="text-xl font-semibold mb-1">Busiest areas</h3>
+            <p className="text-xs text-muted-foreground mb-4">Jobs posted in the last 90 days, by ~11 km area</p>
+            {heatmap.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No jobs with a location yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {heatmap.map(c => (
+                  <li key={`${c.lat},${c.lng}`} className="text-sm">
+                    <div className="flex items-center justify-between mb-1">
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lng}#map=11/${c.lat}/${c.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:underline"
+                      >
+                        {formatCell(c)}
+                      </a>
+                      <span className="text-muted-foreground">{c.count} {c.count === 1 ? 'job' : 'jobs'}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-white/10">
+                      <div
+                        className="h-2 rounded-full gradient-bg"
+                        style={{ width: `${Math.max(4, (c.count / heatmap[0].count) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
 
         {/* Recent Activity */}
         <motion.div

@@ -10,12 +10,11 @@ import {
   Clock,
   CheckCircle,
   X,
-  Edit,
-  Eye,
   Star,
   Upload
 } from 'lucide-react'
 import axios from 'axios'
+import ReportButton from '../../components/ReportModal'
 import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../lib/auth'
 import { useWebSocket } from '../../hooks/useWebSocket'
@@ -388,16 +387,7 @@ export default function ClientDashboard() {
                         {job.status === 'IN_PROGRESS' && <CompletionCode jobId={job.id} />}
                       </div>
                       
-                      <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm">
-                          <Eye className="w-4 h-4 mr-1" />
-                          View
-                        </Button>
-                        <Button variant="outline" size="sm">
-                          <Edit className="w-4 h-4 mr-1" />
-                          Edit
-                        </Button>
-                      </div>
+                      <ClientJobActions job={job} />
                     </div>
                   </motion.div>
                 ))}
@@ -427,6 +417,17 @@ export default function ClientDashboard() {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+// What the client can do with one of their jobs, depending on its status.
+function ClientJobActions({ job }: { job: { id: number; status: string } }) {
+  const hasWorker = ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED'].includes(job.status)
+  if (!hasWorker) return null
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <ReportButton jobId={job.id} against="worker" />
     </div>
   )
 }

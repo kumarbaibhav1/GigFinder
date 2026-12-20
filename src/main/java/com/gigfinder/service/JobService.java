@@ -461,36 +461,72 @@ public class JobService {
         return "Rating submitted successfully";
     }
     
+    /**
+     * Files a report for the admins' fraud review. A report names a job (the reported person is
+     * then the other side of that job: the worker for its client, the client for anyone else),
+     * a user id, or both. Reports about a job that is no longer open come only from its client or
+     * worker; while it is open any worker can flag a suspicious posting.
+     */
+    @Transactional
     public String reportUser(ReportDTO reportDTO) {
-        // 1️⃣ Get the username (email) of the logged in user
         String username = SecurityUtil.getCurrentUsername();
         if (username == null) {
             throw new RuntimeException("Unauthorized");
         }
-
-        // 2️⃣ Find the User making the report
         User reporter = userRepository.findByEmail(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        // 3️⃣ Find the User being reported
-        User reportedUser = userRepository.findById(reportDTO.getReportedUserId())
-                .orElseThrow(() -> new RuntimeException("Reported user not found"));
+        Job job = null;
+        User reportedUser;
+        if (reportDTO.getJobId() != null) {
+            job = jobRepository.findById(reportDTO.getJobId())
+                    .orElseThrow(() -> new RuntimeException("Job not found"));
+            User client = job.getClient().getUser();
+            User worker = job.getWorker();
+            boolean isClient = client.getId().equals(reporter.getId());
+            boolean isWorker = worker != null && worker.getId().equals(reporter.getId());
+            if (job.getStatus() != JobStatus.OPEN && !isClient && !isWorker) {
+                throw new RuntimeException("Job not found");
+            }
+            if (isClient) {
+                if (worker == null) {
+                    throw new RuntimeException("Nobody has taken this job yet, so there is no one to report");
+                }
+                reportedUser = worker;
+            } else {
+                reportedUser = client;
+            }
+            if (reportDTO.getReportedUserId() != null
+                    && !reportDTO.getReportedUserId().equals(reportedUser.getId())) {
+                throw new RuntimeException("That user is not part of this job");
+            }
+        } else if (reportDTO.getReportedUserId() != null) {
+            reportedUser = userRepository.findById(reportDTO.getReportedUserId())
+                    .orElseThrow(() -> new RuntimeException("Reported user not found"));
+        } else {
+            throw new RuntimeException("Say which job or user you are reporting");
+        }
 
-        // 4️⃣ Prevent self-reporting
         if (reporter.getId().equals(reportedUser.getId())) {
             throw new RuntimeException("Cannot report yourself");
         }
+        if (reportRepository.existsByReporterAndReportedAndStatusIn(reporter, reportedUser,
+                List.of(com.gigfinder.model.enums.ReportStatus.OPEN,
+                        com.gigfinder.model.enums.ReportStatus.UNDER_REVIEW))) {
+            throw new RuntimeException("You have already reported this person; an admin is looking into it");
+        }
 
-        // 5️⃣ Create and save the report
+        String details = reportDTO.getAdditionalDetails();
         Report report = Report.builder()
                 .reporter(reporter)
                 .reported(reportedUser)
-                .reason(reportDTO.getReason())
+                .job(job)
+                .reason(details == null || details.isBlank()
+                        ? reportDTO.getReason().trim()
+                        : reportDTO.getReason().trim() + "\n\n" + details.trim())
                 .status(com.gigfinder.model.enums.ReportStatus.OPEN)
                 .createdAt(LocalDateTime.now())
                 .build();
-
-        // Save report
         reportRepository.save(report);
 
         return "Report submitted successfully";
