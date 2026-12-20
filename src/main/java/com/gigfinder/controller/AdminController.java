@@ -1,5 +1,6 @@
 package com.gigfinder.controller;
 
+import com.gigfinder.util.WorkerListing;
 import com.gigfinder.model.User;
 import com.gigfinder.model.Category;
 import com.gigfinder.model.WorkerProfile;
@@ -206,12 +207,14 @@ public class AdminController {
         return ResponseEntity.ok(heatmap);
     }
 
-    /** The ten best-rated verified workers, with how many jobs each has completed. */
+    /** The ten best-rated verified workers (banned ones left out), with how many jobs each has completed. */
     @GetMapping("/workers/leaderboard")
     public ResponseEntity<List<Map<String, Object>>> getWorkerLeaderboard() {
         List<Map<String, Object>> leaderboard = workerProfileRepository
-                .findTop10ByVerificationStatusAndRatingAvgIsNotNullOrderByRatingAvgDesc(VerificationStatus.VERIFIED)
+                .findByVerificationStatusAndRatingAvgIsNotNullOrderByRatingAvgDesc(VerificationStatus.VERIFIED)
                 .stream()
+                .filter(WorkerListing::isListed)
+                .limit(10)
                 .map(w -> {
                     Map<String, Object> m = new HashMap<>();
                     m.put("workerId", w.getId());

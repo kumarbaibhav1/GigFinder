@@ -1,5 +1,6 @@
 package com.gigfinder.controller;
 
+import com.gigfinder.util.WorkerListing;
 import com.gigfinder.dto.WorkerProfileDTO;
 import com.gigfinder.dto.WorkerProfileUpdateDTO;
 import com.gigfinder.dto.WorkerPublicDTO;
@@ -73,16 +74,17 @@ public class WorkerController {
         return ResponseEntity.ok(WorkerProfileDTO.from(workerProfileRepository.save(profile)));
     }
 
+    /** Verified workers who aren't banned (see WorkerListing), for the public directory. */
     @GetMapping
     public List<WorkerPublicDTO> getAllWorkers() {
-        return toPublic(workerProfileRepository.findAll());
+        return toPublic(workerProfileRepository.findByVerificationStatus(VerificationStatus.VERIFIED));
     }
 
-    /** Public profile of one verified worker; anyone else is reported as not found. */
+    /** Public profile of one listed worker (verified, not banned); anyone else is reported as not found. */
     @GetMapping("/{id:\\d+}")
     public ResponseEntity<?> getWorker(@PathVariable Long id) {
         return workerProfileRepository.findById(id)
-                .filter(w -> w.getVerificationStatus() == com.gigfinder.model.enums.VerificationStatus.VERIFIED)
+                .filter(WorkerListing::isListed)
                 .<ResponseEntity<?>>map(w -> ResponseEntity.ok(WorkerPublicDTO.from(w)))
                 .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "Worker not found")));
     }
@@ -190,7 +192,8 @@ public class WorkerController {
         return action.apply(profile.get());
     }
 
+    /** Public view of the listed workers among these: verified and not banned. */
     private static List<WorkerPublicDTO> toPublic(List<WorkerProfile> workers) {
-        return workers.stream().map(WorkerPublicDTO::from).toList();
+        return workers.stream().filter(WorkerListing::isListed).map(WorkerPublicDTO::from).toList();
     }
 }

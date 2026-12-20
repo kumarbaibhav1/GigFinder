@@ -23,6 +23,7 @@ interface DashboardStats {
   pendingVerifications: number
   totalRevenue: number
   activeJobs: number
+  timeseries?: { date: string; jobs: number }[]
 }
 
 interface LeaderboardRow {
@@ -222,6 +223,43 @@ export default function Dashboard() {
             )
           })}
         </div>
+
+        {/* Jobs posted per day: one series, so one colour and no legend; hover a bar for its value */}
+        {stats.timeseries && stats.timeseries.length > 0 && (() => {
+          const days = stats.timeseries
+          const max = Math.max(1, ...days.map(d => d.jobs))
+          const total = days.reduce((sum, d) => sum + d.jobs, 0)
+          const label = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+          return (
+            <div className="glass rounded-2xl p-6 mb-8">
+              <h3 className="text-xl font-semibold mb-1">Jobs posted, last {days.length} days</h3>
+              <p className="text-xs text-muted-foreground mb-4">{total} in total, at most {max} on one day</p>
+              <div className="flex items-end gap-0.5 h-32 border-b border-border" aria-hidden="true">
+                {days.map(d => (
+                  <div key={d.date} className="group relative flex-1 h-full flex items-end">
+                    <div
+                      className="w-full rounded-t bg-blue-500 group-hover:bg-blue-600"
+                      style={{ height: `${(d.jobs / max) * 100}%`, minHeight: d.jobs > 0 ? 4 : 0 }}
+                    />
+                    <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover:block whitespace-nowrap rounded bg-background border border-border px-2 py-1 text-xs shadow">
+                      {label(d.date)}: {d.jobs} {d.jobs === 1 ? 'job' : 'jobs'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground mt-2">
+                <span>{label(days[0].date)}</span>
+                <span>{label(days[days.length - 1].date)}</span>
+              </div>
+              <table className="sr-only">
+                <caption>Jobs posted per day</caption>
+                <tbody>
+                  {days.map(d => <tr key={d.date}><th scope="row">{label(d.date)}</th><td>{d.jobs}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )
+        })()}
 
         {/* Quick Actions */}
         <motion.div

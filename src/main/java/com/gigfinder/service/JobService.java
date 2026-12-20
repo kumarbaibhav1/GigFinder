@@ -1,5 +1,6 @@
 package com.gigfinder.service;
 
+import com.gigfinder.util.WorkerListing;
 import com.gigfinder.dto.JobRequestDTO;
 import com.gigfinder.dto.JobResponseDTO;
 import com.gigfinder.dto.RatingDTO;
@@ -696,7 +697,8 @@ public class JobService {
 
         List<WorkerProfile> inRange = workerProfileRepository
                 .findByVerificationStatusAndIsAvailableTrue(VerificationStatus.VERIFIED).stream()
-                .filter(w -> w.getLocationLat() != null && w.getLocationLng() != null && w.getUser() != null)
+                .filter(WorkerListing::isListed)
+                .filter(w -> w.getLocationLat() != null && w.getLocationLng() != null)
                 .filter(w -> distanceTo(w, jobLat, jobLng) <= (w.getRadiusKm() != null ? w.getRadiusKm() : 10))
                 .sorted(java.util.Comparator.comparingDouble(w -> distanceTo(w, jobLat, jobLng)))
                 .collect(Collectors.toList());

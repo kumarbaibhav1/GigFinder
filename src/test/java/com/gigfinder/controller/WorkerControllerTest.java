@@ -55,6 +55,9 @@ class WorkerControllerTest {
 
     @Test
     void publicListShowsNoPrivateData() throws Exception {
+        // The public list only shows verified workers.
+        profile.setVerificationStatus(VerificationStatus.VERIFIED);
+        workerProfileRepository.save(profile);
         mockMvc.perform(get("/api/workers"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Leak Worker")))

@@ -166,6 +166,29 @@ class WorkerFeaturesTest {
     }
 
     @Test
+    void bannedWorkersAreNotListedOrAlerted() throws Exception {
+        nearWorker.setBanned(true);
+        userRepository.save(nearWorker);
+        Long profileId = workerProfileRepository.findByUser(nearWorker).orElseThrow().getId();
+
+        JsonNode all = objectMapper.readTree(mockMvc.perform(get("/api/workers"))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(all).extracting(w -> w.get("name").asText())
+                .doesNotContain("Near Worker", "Unverified Worker", "New Applicant");
+        JsonNode nearby = objectMapper.readTree(mockMvc.perform(get("/api/workers/available")
+                        .param("latitude", JOB_LAT).param("longitude", JOB_LNG).param("radiusKm", "10"))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(nearby).extracting(w -> w.get("name").asText()).doesNotContain("Near Worker");
+        mockMvc.perform(get("/api/workers/{id}", profileId)).andExpect(status().isNotFound());
+
+        JsonNode job = objectMapper.readTree(mockMvc.perform(post("/api/jobs").with(CLIENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Leak\",\"urgent\":true,\"locationLat\":%s,\"locationLng\":%s}".formatted(JOB_LAT, JOB_LNG)))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(job.get("alertedWorkers").asInt()).isZero();
+    }
+
+    @Test
     void workersCanGoOfflineAndUpdateTheirServiceArea() throws Exception {
         mockMvc.perform(put("/api/workers/availability").with(NEAR).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"isAvailable\":false}"))
