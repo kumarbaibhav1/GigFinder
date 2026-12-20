@@ -127,7 +127,9 @@ export default function ClientDashboard() {
       setShowCustom(false)
       setShowJobForm(false)
     } catch (e: any) {
-      alert(e?.response?.data || 'Failed to post job. Make sure you are logged in.')
+      const data = e?.response?.data
+      const message = typeof data === 'string' ? data : data?.error || data?.message
+      alert(message || 'Failed to post job. Make sure you are logged in.')
     } finally {
       setLoading(false)
     }

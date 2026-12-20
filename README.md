@@ -22,12 +22,15 @@ start-all.bat           # Windows (runs run.ps1)
 ```
 Or start each part yourself:
 ```bash
-mvn spring-boot:run                      # backend on http://localhost:8081
+mvn spring-boot:run                      # backend on http://localhost:8081 (dev profile)
 cd frontend && npm install && npm run dev   # customer app on http://localhost:5173
 cd admin && npm install && npm run dev      # admin panel on http://localhost:5174
 ```
 
-With no profile set, the backend runs the **`dev`** profile:
+`mvn spring-boot:run` and the start scripts use the **`dev`** profile unless you pick another
+one (`SPRING_PROFILES_ACTIVE` or `-Dspring-boot.run.profiles=...`). A packaged jar has no
+default: it refuses to start unless `dev` or `postgres` is chosen, so a server can't end up on
+the throwaway dev database by accident. The `dev` profile gives you:
 - an in-memory H2 database (PostgreSQL mode), reset on every restart
 - the H2 console at http://localhost:8081/h2-console (JDBC URL `jdbc:h2:mem:gigfinder`, user `sa`)
 - OTP codes are written to the backend log (there is no SMS provider yet)
@@ -56,7 +59,7 @@ Flyway creates the schema on first start. The `cloud` profile is an alias for `p
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `postgres` profile | Database connection |
 | `JWT_SECRET` | outside `dev` | Signs login tokens. Startup fails without it. |
 | `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_PASSWORD` | optional | Creates the first admin on a fresh database. The password needs at least 12 characters. |
-| `CORS_ALLOWED_ORIGINS` | optional | Comma-separated browser origins (default: `http://localhost:5173,http://localhost:5174`) |
+| `CORS_ALLOWED_ORIGINS` | optional | Comma-separated browser origins (default: `http://localhost:5173,http://localhost:5174`). `run.ps1` sets it to the ports it picked. |
 
 ### Tests
 ```bash
@@ -125,6 +128,7 @@ entities against it (`ddl-auto=validate`), so any entity change needs a new migr
 
 ### Workers
 - `GET /api/workers`, `GET /api/workers/available`: public worker lists (no contact or ID details)
+- `GET /api/workers/{id}`: public profile of one verified worker
 - `GET /api/workers/me`, `POST /api/workers`: own profile (Aadhaar and PAN are shown masked)
 - `PUT /api/workers/availability`: toggle availability
 
@@ -154,7 +158,8 @@ A Postman collection with the basics is in `postman/`.
 
 ## 🚀 Deployment
 1. Create a PostgreSQL database and set the variables above (`JWT_SECRET` is required).
-2. Build the backend: `mvn clean package`, then run `java -jar target/*.jar --spring.profiles.active=postgres`.
+2. Build the backend: `mvn clean package`, then run `java -jar target/*.jar --spring.profiles.active=postgres`
+   (or set `SPRING_PROFILES_ACTIVE=postgres`). Without a profile the jar stops at startup with a message saying so.
 3. Build both apps: `npm run build` in `frontend/` and `admin/`, then serve each `dist/` folder.
 4. Put a reverse proxy (e.g. Nginx) in front. It should forward `/api` and `/ws` (WebSocket) to the backend on port 8081.
 

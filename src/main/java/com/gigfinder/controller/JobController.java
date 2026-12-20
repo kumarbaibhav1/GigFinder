@@ -2,6 +2,7 @@ package com.gigfinder.controller;
 
 import com.gigfinder.dto.*;
 import com.gigfinder.service.JobService;
+import com.gigfinder.service.RatingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -21,13 +22,12 @@ public class JobController {
     private final JobService jobService;
 
     @PostMapping
-    public ResponseEntity<JobResponseDTO> createJob(@Valid @RequestBody JobRequestDTO request) {
+    public ResponseEntity<?> createJob(@Valid @RequestBody JobRequestDTO request) {
         try {
             JobResponseDTO response = jobService.createJob(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (Exception e) {
-            log.error("Error creating job", e);
-            return ResponseEntity.badRequest().build();
+            return fail("Creating job", e);
         }
     }
 
@@ -41,9 +41,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getMyJobs());
         } catch (Exception e) {
-            log.error("Error fetching my jobs", e);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Unauthorized"));
+            return fail("Fetching my jobs", e);
         }
     }
 
@@ -52,20 +50,18 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getJobById(id));
         } catch (Exception e) {
-            log.error("Job not found: {}", id, e);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "Job not found"));
+            return fail("Fetching job " + id, e);
         }
     }
 
     @PutMapping("/{id}/accept")
     public ResponseEntity<?> acceptJob(@PathVariable Long id) {
-        return handleJobAction(id, jobService::acceptJob, "accepting");
+        return handleJobAction(id, jobService::acceptJob, "Accepting");
     }
 
     @PutMapping("/{id}/start")
     public ResponseEntity<?> startJob(@PathVariable Long id) {
-        return handleJobAction(id, jobService::startJob, "starting");
+        return handleJobAction(id, jobService::startJob, "Starting");
     }
 
     @PutMapping("/{id}/on-the-way")
@@ -73,7 +69,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.markOnTheWay(id));
         } catch (Exception e) {
-            return buildErrorResponse(e);
+            return fail("Marking job " + id + " on the way", e);
         }
     }
 
@@ -82,7 +78,7 @@ public class JobController {
     public ResponseEntity<?> completeJob(@PathVariable Long id,
                                          @RequestBody(required = false) Map<String, String> body) {
         String code = body != null ? body.get("otp") : null;
-        return handleJobAction(id, jobId -> jobService.completeJob(jobId, code), "completing");
+        return handleJobAction(id, jobId -> jobService.completeJob(jobId, code), "Completing");
     }
 
     /** The handover code the client gives the worker. Only the job's client can read it. */
@@ -91,7 +87,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(Map.of("code", jobService.getCompletionCode(id)));
         } catch (Exception e) {
-            return buildErrorResponse(e);
+            return fail("Reading completion code of job " + id, e);
         }
     }
 
@@ -101,8 +97,7 @@ public class JobController {
             String message = jobService.rateJob(id, ratingDTO);
             return ResponseEntity.ok(Map.of("message", message));
         } catch (Exception e) {
-            log.error("Error rating job {}", id, e);
-            return buildErrorResponse(e);
+            return fail("Rating job " + id, e);
         }
     }
 
@@ -112,8 +107,7 @@ public class JobController {
             String message = jobService.reportUser(reportDTO);
             return ResponseEntity.ok(Map.of("message", message));
         } catch (Exception e) {
-            log.error("Error reporting user", e);
-            return buildErrorResponse(e);
+            return fail("Reporting user", e);
         }
     }
 
@@ -125,8 +119,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getNearbyJobs(latitude, longitude, radiusKm));
         } catch (Exception e) {
-            log.error("Error fetching nearby jobs", e);
-            return ResponseEntity.badRequest().body(Map.of("error", "Failed to fetch nearby jobs"));
+            return fail("Fetching nearby jobs", e);
         }
     }
 
@@ -135,9 +128,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getJobsForWorker());
         } catch (Exception e) {
-            log.error("Error fetching jobs for worker", e);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Unauthorized"));
+            return fail("Fetching jobs for worker", e);
         }
     }
 
@@ -146,8 +137,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getJobCategories());
         } catch (Exception e) {
-            log.error("Error fetching job categories", e);
-            return ResponseEntity.badRequest().body(Map.of("error", "Failed to fetch categories"));
+            return fail("Fetching job categories", e);
         }
     }
 
@@ -156,8 +146,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.getRatingHistory());
         } catch (Exception e) {
-            log.error("Error fetching rating history", e);
-            return ResponseEntity.badRequest().body(Map.of("error", "Failed to fetch ratings"));
+            return fail("Fetching rating history", e);
         }
     }
 
@@ -173,8 +162,7 @@ public class JobController {
         try {
             return ResponseEntity.ok(jobService.searchJobs(location, category, minPrice, maxPrice, status, page, size));
         } catch (Exception e) {
-            log.error("Error searching jobs", e);
-            return ResponseEntity.badRequest().body(Map.of("error", "Error searching jobs: " + e.getMessage()));
+            return fail("Searching jobs", e);
         }
     }
 
@@ -188,14 +176,32 @@ public class JobController {
         try {
             return ResponseEntity.ok(action.execute(jobId));
         } catch (Exception e) {
-            log.error("Error {} job {}", actionName, jobId, e);
+            return fail(actionName + " job " + jobId, e);
+        }
+    }
+
+    /**
+     * Turns a failure into a response. The service layer rejects requests with a plain
+     * RuntimeException (or a RatingException) whose message is written for the user: those
+     * are expected, so they are logged in one line at WARN and returned as they are.
+     * Anything else is a bug: it is logged with its stack trace and answered with a generic
+     * 500, so database or framework details don't reach the client.
+     */
+    private ResponseEntity<?> fail(String what, Exception e) {
+        if (e.getClass() == RuntimeException.class || e instanceof RatingService.RatingException) {
+            log.warn("{} rejected: {}", what, e.getMessage());
             return buildErrorResponse(e);
         }
+        log.error("{} failed", what, e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("error", "Something went wrong. Please try again."));
     }
 
     private ResponseEntity<?> buildErrorResponse(Exception e) {
         String msg = e.getMessage() != null ? e.getMessage() : "Unknown error";
-        if (msg.contains("not found")) {
+        if (msg.equals("Unauthorized")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", msg));
+        } else if (msg.contains("not found")) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", msg));
         } else if (msg.contains("Not authorized")) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", msg));

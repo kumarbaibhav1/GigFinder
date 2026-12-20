@@ -1,12 +1,16 @@
 package com.gigfinder.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gigfinder.model.ClientProfile;
 import com.gigfinder.model.Job;
+import com.gigfinder.model.Payment;
 import com.gigfinder.model.User;
 import com.gigfinder.model.enums.JobStatus;
+import com.gigfinder.model.enums.PaymentStatus;
 import com.gigfinder.repository.ClientProfileRepository;
 import com.gigfinder.repository.JobRepository;
+import com.gigfinder.repository.PaymentRepository;
 import com.gigfinder.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +22,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -41,6 +49,7 @@ class AdminFlowTest {
     @Autowired private UserRepository userRepository;
     @Autowired private ClientProfileRepository clientProfileRepository;
     @Autowired private JobRepository jobRepository;
+    @Autowired private PaymentRepository paymentRepository;
 
     @Test
     void workerWhoSignsUpInTheAppCanBeApprovedAndThenAcceptJobs() throws Exception {
@@ -65,8 +74,16 @@ class AdminFlowTest {
             }
         }
 
+        // Not in the public directory until approved; afterwards visible without signing in,
+        // and without identity documents.
+        mockMvc.perform(get("/api/workers/{id}", workerProfileId)).andExpect(status().isNotFound());
         mockMvc.perform(post("/api/admin/workers/{id}/approve", workerProfileId).with(ADMIN))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/workers/{id}", workerProfileId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("New Worker"))
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$.aadhaarNumber").doesNotExist());
         mockMvc.perform(get("/api/admin/dashboard").with(ADMIN))
                 .andExpect(jsonPath("$.verifiedWorkers", greaterThanOrEqualTo(1)));
 
@@ -77,6 +94,41 @@ class AdminFlowTest {
         mockMvc.perform(put("/api/jobs/{id}/accept", jobId).with(worker))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ASSIGNED"));
+    }
+
+    @Test
+    void dashboardReportsRealRevenueActiveJobsAndJobsPerDay() throws Exception {
+        JsonNode before = dashboard();
+
+        User clientUser = userRepository.findByEmail("user@test.com").orElseThrow();
+        User payee = userRepository.findByEmail("admin@test.com").orElseThrow(); // any user will do here
+        ClientProfile profile = clientProfileRepository.findByUser(clientUser).orElseThrow();
+        Job inProgress = jobRepository.save(Job.builder().title("Paint wall").client(profile)
+                .status(JobStatus.IN_PROGRESS).build());
+        Job open = jobRepository.save(Job.builder().title("Fix tap").client(profile)
+                .status(JobStatus.OPEN).build());
+        paymentRepository.save(Payment.builder().job(inProgress).client(clientUser).worker(payee)
+                .amount(new BigDecimal("499.50")).status(PaymentStatus.COMPLETED).build());
+        paymentRepository.save(Payment.builder().job(open).client(clientUser).worker(payee)
+                .amount(new BigDecimal("1000.00")).status(PaymentStatus.PENDING).build());
+
+        JsonNode after = dashboard();
+        // Only the completed payment counts as revenue; only the IN_PROGRESS job is active.
+        assertThat(after.get("totalRevenue").decimalValue()
+                .subtract(before.get("totalRevenue").decimalValue())).isEqualByComparingTo("499.50");
+        assertThat(after.get("activeJobs").asLong() - before.get("activeJobs").asLong()).isEqualTo(1);
+
+        JsonNode series = after.get("timeseries");
+        assertThat(series).hasSize(14);
+        assertThat(series.get(13).get("date").asText()).isEqualTo(LocalDate.now().toString());
+        assertThat(series.get(13).get("jobs").asLong()
+                - before.get("timeseries").get(13).get("jobs").asLong()).isEqualTo(2);
+    }
+
+    private JsonNode dashboard() throws Exception {
+        return objectMapper.readTree(mockMvc.perform(get("/api/admin/dashboard").with(ADMIN))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
     }
 
     @Test

@@ -25,7 +25,8 @@ function Get-FreePort {
 function Kill-ProcessOnPort {
   param([int]$port)
   $conns = netstat -ano | Select-String ":$port\s" | ForEach-Object { ($_ -split "\s+")[-1] } | Sort-Object -Unique
-  foreach ($pid in $conns) { if ($pid -and $pid -ne '0') { Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue } }
+  # ($PID is PowerShell's own read-only process id, so the loop variable needs another name.)
+  foreach ($procId in $conns) { if ($procId -and $procId -ne '0') { Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue } }
 }
 
 $BACKEND_PORT = Get-FreePort -preferred 8081
@@ -33,32 +34,42 @@ Kill-ProcessOnPort -port $BACKEND_PORT
 $FRONTEND_PORT = Get-FreePort -preferred 5173
 $ADMIN_PORT = Get-FreePort -preferred 5174
 
-$env:BACKEND_URL = "http://localhost:$BACKEND_PORT"
-$env:PORT = $FRONTEND_PORT
-$env:ADMIN_PORT = $ADMIN_PORT
+# Everything below reaches the three apps through environment variables, which the
+# windows started with Start-Process inherit.
+$env:BACKEND_URL = "http://localhost:$BACKEND_PORT"   # Vite proxies /api and /ws here
+$env:PORT = $FRONTEND_PORT                            # customer app (frontend/vite.config.ts)
+$env:ADMIN_PORT = $ADMIN_PORT                         # admin panel (admin/vite.config.ts)
+$env:SERVER_PORT = $BACKEND_PORT                      # Spring Boot's server.port
+# The backend rejects browser requests (and WebSocket connections) from other origins,
+# so tell it the ports the two apps actually got.
+$env:CORS_ALLOWED_ORIGINS = "http://localhost:$FRONTEND_PORT,http://localhost:$ADMIN_PORT"
+# Profile "dev" (in-memory H2) unless SPRING_PROFILES_ACTIVE says otherwise,
+# e.g. $env:SPRING_PROFILES_ACTIVE="postgres" (needs the DB_* variables, see README).
+$SpringProfile = if ($env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE } else { "dev" }
+$env:SPRING_PROFILES_ACTIVE = $SpringProfile
 
-Write-Host "Backend on $BACKEND_PORT | Frontend on $FRONTEND_PORT | Admin on $ADMIN_PORT"
+Write-Host "Backend on $BACKEND_PORT (profile $SpringProfile) | Frontend on $FRONTEND_PORT | Admin on $ADMIN_PORT"
 
 $mvn = Ensure-Maven
 
-# Start backend. Profile "dev" (in-memory H2) unless SPRING_PROFILES_ACTIVE says otherwise,
-# e.g. $env:SPRING_PROFILES_ACTIVE="postgres" (needs the DB_* variables, see README).
-$PROFILE = if ($env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE } else { "dev" }
-Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command \"cd '$PSScriptRoot'; & '$mvn' -q -DskipTests -Dspring-boot.run.profiles=$PROFILE -Dserver.port=$BACKEND_PORT spring-boot:run\"" | Out-Null
+# Each app gets its own window ("cmd /k" keeps it open, so errors stay readable).
+# The outer pair of quotes around the Maven command is stripped by cmd itself; it keeps a
+# Maven path with spaces in it working.
+Start-Process -FilePath "cmd.exe" -WorkingDirectory $PSScriptRoot `
+  -ArgumentList "/k `"`"$mvn`" -q -DskipTests spring-boot:run`""
 
 Start-Sleep -Seconds 5
 
-# Start frontend
-Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command \"cd '$PSScriptRoot/frontend'; $env:PORT=$FRONTEND_PORT; $env:BACKEND_URL='$env:BACKEND_URL'; npm install --no-progress --legacy-peer-deps --quiet; npm run dev -- --port $FRONTEND_PORT\"" | Out-Null
+# --strictPort: fail loudly instead of drifting to a port the backend's CORS list doesn't allow.
+Start-Process -FilePath "cmd.exe" -WorkingDirectory (Join-Path $PSScriptRoot "frontend") `
+  -ArgumentList "/k npm install --no-progress --legacy-peer-deps && npm run dev -- --port $FRONTEND_PORT --strictPort"
 
-# Start admin if present
-if (Test-Path "$PSScriptRoot/admin/package.json") {
-  Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command \"cd '$PSScriptRoot/admin'; $env:ADMIN_PORT=$ADMIN_PORT; $env:BACKEND_URL='$env:BACKEND_URL'; npm install --no-progress --legacy-peer-deps --quiet; npm run dev -- --port $ADMIN_PORT\"" | Out-Null
+if (Test-Path (Join-Path $PSScriptRoot "admin/package.json")) {
+  Start-Process -FilePath "cmd.exe" -WorkingDirectory (Join-Path $PSScriptRoot "admin") `
+    -ArgumentList "/k npm install --no-progress --legacy-peer-deps && npm run dev -- --port $ADMIN_PORT --strictPort"
 }
 
 Start-Sleep -Seconds 3
 Start-Process "http://localhost:$FRONTEND_PORT"
-Start-Process "$env:BACKEND_URL/h2-console"
-Write-Host "All services starting. Close spawned terminals to stop." -ForegroundColor Green
-
-
+if ($SpringProfile -eq "dev") { Start-Process "$env:BACKEND_URL/h2-console" }
+Write-Host "All services starting. Close the spawned windows to stop." -ForegroundColor Green

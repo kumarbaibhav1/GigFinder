@@ -23,7 +23,9 @@ export default function RatingModal({ jobId, isOpen, onClose, onRatingSubmitted 
       onRatingSubmitted()
       onClose()
     } catch (e: any) {
-      error('Failed to Submit', e?.response?.data || 'Failed to submit rating')
+      const data = e?.response?.data
+      const message = typeof data === 'string' ? data : data?.error || data?.message
+      error('Failed to Submit', message || 'Failed to submit rating')
     } finally {
       setLoading(false)
     }

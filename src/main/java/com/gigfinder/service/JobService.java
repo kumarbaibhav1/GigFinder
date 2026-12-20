@@ -497,26 +497,33 @@ public class JobService {
     }
     
     public List<RatingResponseDTO> getRatingHistory() {
-        try {
-            String username = SecurityUtil.getCurrentUsername();
-            if (username == null) {
-                throw new RuntimeException("Unauthorized");
-            }
-
-            User user = userRepository.findByEmail(username)
-                    .orElseThrow(() -> new RuntimeException("User not found"));
-
-            List<Rating> ratings = ratingRepository.findByReviewee(user);
-            
-            return ratings.stream()
-                    .map(this::convertToRatingResponseDTO)
-                    .collect(Collectors.toList());
-        } catch (Exception e) {
-            throw new RuntimeException("Error fetching rating history: " + e.getMessage());
+        String username = SecurityUtil.getCurrentUsername();
+        if (username == null) {
+            throw new RuntimeException("Unauthorized");
         }
+
+        User user = userRepository.findByEmail(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Rating> ratings = ratingRepository.findByReviewee(user);
+
+        return ratings.stream()
+                .map(this::convertToRatingResponseDTO)
+                .collect(Collectors.toList());
     }
 
     public List<JobResponseDTO> searchJobs(String location, String category, Double minPrice, Double maxPrice, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new RuntimeException("Invalid page or size (page >= 0, size 1-100)");
+        }
+        JobStatus statusFilter = null;
+        if (status != null && !status.trim().isEmpty()) {
+            try {
+                statusFilter = JobStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new RuntimeException("Unknown job status: " + status.trim());
+            }
+        }
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         
         Specification<Job> spec = Specification.where(null);
@@ -543,9 +550,9 @@ public class JobService {
                 cb.lessThanOrEqualTo(root.get("budget"), maxPrice));
         }
         
-        if (status != null && !status.trim().isEmpty()) {
-            spec = spec.and((root, query, cb) -> 
-                cb.equal(root.get("status"), JobStatus.valueOf(status.toUpperCase())));
+        if (statusFilter != null) {
+            JobStatus wanted = statusFilter;
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), wanted));
         }
         
         Page<Job> jobPage = jobRepository.findAll(spec, pageable);

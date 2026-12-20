@@ -143,6 +143,13 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
+                    <!-- "mvn spring-boot:run" is for local work: fall back to the dev profile
+                         when no profile is given (SPRING_PROFILES_ACTIVE or
+                         -Dspring-boot.run.profiles still win). A packaged jar has no default
+                         and refuses to start without one (see RequiredProfileGuard). -->
+                    <systemPropertyVariables>
+                        <spring.profiles.default>dev</spring.profiles.default>
+                    </systemPropertyVariables>
                     <excludes>
                         <exclude>
                             <groupId>org.projectlombok</groupId>

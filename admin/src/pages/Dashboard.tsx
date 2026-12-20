@@ -25,6 +25,23 @@ interface DashboardStats {
   activeJobs: number
 }
 
+interface RecentJob {
+  id: number
+  title: string
+  status: string
+  clientName: string
+  createdAt?: string
+}
+
+function timeAgo(iso: string): string {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  return new Date(iso).toLocaleDateString()
+}
+
 export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats>({
     totalJobs: 0,
@@ -36,6 +53,8 @@ export default function Dashboard() {
     activeJobs: 0
   })
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [recentJobs, setRecentJobs] = useState<RecentJob[]>([])
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -45,29 +64,26 @@ export default function Dashboard() {
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
         }
 
-        const [dashboardRes, pendingRes] = await Promise.all([
+        const [dashboardRes, pendingRes, jobsRes] = await Promise.all([
           axios.get('/api/admin/dashboard'),
-          axios.get('/api/admin/workers/pending')
+          axios.get('/api/admin/workers/pending'),
+          axios.get('/api/admin/jobs')
         ])
+        const jobs: RecentJob[] = Array.isArray(jobsRes.data) ? jobsRes.data : []
+        setRecentJobs([...jobs]
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+          .slice(0, 5))
 
         setStats({
           ...dashboardRes.data,
-          pendingVerifications: pendingRes.data.length,
-          totalRevenue: 125000, // Mock data
-          activeJobs: 45 // Mock data
+          totalRevenue: Number(dashboardRes.data.totalRevenue ?? 0),
+          pendingVerifications: pendingRes.data.length
         })
+        setLoadError('')
       } catch (error) {
         console.error('Failed to fetch dashboard stats:', error)
-        // Set mock data for demo
-        setStats({
-          totalJobs: 156,
-          totalUsers: 89,
-          totalWorkers: 67,
-          verifiedWorkers: 52,
-          pendingVerifications: 15,
-          totalRevenue: 125000,
-          activeJobs: 45
-        })
+        // Show the failure rather than invented numbers.
+        setLoadError('Could not load platform statistics. Please refresh or sign in again.')
       } finally {
         setLoading(false)
       }
@@ -81,86 +97,51 @@ export default function Dashboard() {
       title: 'Total Jobs',
       value: stats.totalJobs,
       icon: Briefcase,
-      color: 'from-blue-500 to-cyan-500',
-      change: '+12%',
-      changeType: 'positive'
+      color: 'from-blue-500 to-cyan-500'
     },
     {
       title: 'Total Users',
       value: stats.totalUsers,
       icon: Users,
-      color: 'from-green-500 to-emerald-500',
-      change: '+8%',
-      changeType: 'positive'
+      color: 'from-green-500 to-emerald-500'
     },
     {
       title: 'Total Workers',
       value: stats.totalWorkers,
       icon: Users,
-      color: 'from-purple-500 to-pink-500',
-      change: '+15%',
-      changeType: 'positive'
+      color: 'from-purple-500 to-pink-500'
     },
     {
       title: 'Verified Workers',
       value: stats.verifiedWorkers,
       icon: CheckCircle,
-      color: 'from-yellow-500 to-orange-500',
-      change: '+5%',
-      changeType: 'positive'
+      color: 'from-yellow-500 to-orange-500'
     },
     {
       title: 'Active Jobs',
       value: stats.activeJobs,
       icon: Clock,
-      color: 'from-indigo-500 to-blue-500',
-      change: '+3%',
-      changeType: 'positive'
+      color: 'from-indigo-500 to-blue-500'
     },
     {
       title: 'Total Revenue',
-      value: `₹${(stats.totalRevenue / 1000).toFixed(0)}K`,
+      value: `₹${Number(stats.totalRevenue || 0).toLocaleString('en-IN')}`,
       icon: DollarSign,
-      color: 'from-red-500 to-pink-500',
-      change: '+18%',
-      changeType: 'positive'
+      color: 'from-red-500 to-pink-500'
     }
   ]
 
-  const recentActivities = [
-    {
-      id: 1,
-      type: 'worker_registration',
-      message: 'New worker registration from Mumbai',
-      time: '2 hours ago',
-      status: 'pending',
-      icon: Users
-    },
-    {
-      id: 2,
-      type: 'job_posted',
-      message: 'Job posted: Plumbing repair in Delhi',
-      time: '4 hours ago',
-      status: 'active',
-      icon: Briefcase
-    },
-    {
-      id: 3,
-      type: 'verification_completed',
-      message: 'Worker verification completed',
-      time: '6 hours ago',
-      status: 'completed',
-      icon: CheckCircle
-    },
-    {
-      id: 4,
-      type: 'payment_received',
-      message: 'Payment received for cleaning service',
-      time: '8 hours ago',
-      status: 'completed',
-      icon: DollarSign
-    }
-  ]
+  // The five most recently posted jobs (from /api/admin/jobs), newest first.
+  const recentActivities = recentJobs.map(job => ({
+    id: job.id,
+    message: `${job.title} · posted by ${job.clientName}`,
+    time: job.createdAt ? timeAgo(job.createdAt) : '',
+    status: job.status === 'COMPLETED' ? 'completed'
+      : job.status === 'OPEN' ? 'pending'
+      : job.status === 'CANCELLED' ? 'cancelled'
+      : 'in progress',
+    icon: job.status === 'COMPLETED' ? CheckCircle : Briefcase
+  }))
 
   if (loading) {
     return (
@@ -180,6 +161,7 @@ export default function Dashboard() {
           className="mb-8"
         >
           <h1 className="text-3xl font-bold gradient-text mb-2">Admin Dashboard</h1>
+          {loadError && <p className="text-sm text-red-500 mb-2">{loadError}</p>}
           <p className="text-muted-foreground">Monitor and manage your platform</p>
         </motion.div>
         
@@ -202,14 +184,6 @@ export default function Dashboard() {
                       {stat.title}
                     </p>
                     <p className="text-3xl font-bold">{stat.value}</p>
-                    <div className="flex items-center mt-2">
-                      <span className={`text-sm ${
-                        stat.changeType === 'positive' ? 'text-green-500' : 'text-red-500'
-                      }`}>
-                        {stat.change}
-                      </span>
-                      <span className="text-xs text-muted-foreground ml-1">from last month</span>
-                    </div>
                   </div>
                   <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${stat.color} flex items-center justify-center`}>
                     <Icon className="w-6 h-6 text-white" />
@@ -279,6 +253,9 @@ export default function Dashboard() {
           className="glass rounded-2xl p-6"
         >
           <h3 className="text-xl font-semibold mb-6">Recent Activity</h3>
+          {recentActivities.length === 0 && (
+            <p className="text-sm text-muted-foreground">No jobs have been posted yet.</p>
+          )}
           <div className="space-y-4">
             {recentActivities.map((activity, index) => {
               const Icon = activity.icon

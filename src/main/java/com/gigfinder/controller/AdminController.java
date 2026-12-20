@@ -45,6 +45,11 @@ public class AdminController {
     @Autowired
     private com.gigfinder.service.NotificationService notificationService;
 
+    @Autowired
+    private com.gigfinder.repository.PaymentRepository paymentRepository;
+
+    private static final int TIMESERIES_DAYS = 14;
+
     @GetMapping("/dashboard")
     public ResponseEntity<Map<String, Object>> getDashboardStats() {
         try {
@@ -69,12 +74,22 @@ public class AdminController {
             // Popular categories
             stats.put("mostPopularCategory", jobRepository.findMostPopularCategory());
 
-            // Simple time-series stub for frontend charts
-            stats.put("timeseries", List.of(
-                    Map.of("date", "2025-08-01", "jobs", 5),
-                    Map.of("date", "2025-08-02", "jobs", 7),
-                    Map.of("date", "2025-08-03", "jobs", 4)
-            ));
+            // Money actually settled, and jobs someone is working on right now.
+            java.math.BigDecimal revenue = paymentRepository.sumCompletedPayments();
+            stats.put("totalRevenue", revenue != null ? revenue : java.math.BigDecimal.ZERO);
+            stats.put("activeJobs", jobRepository.countByStatusIn(
+                    List.of(com.gigfinder.model.enums.JobStatus.ASSIGNED,
+                            com.gigfinder.model.enums.JobStatus.IN_PROGRESS)));
+
+            // Jobs posted per day for the last TIMESERIES_DAYS days (oldest first), for the chart.
+            java.time.LocalDate firstDay = java.time.LocalDate.now().minusDays(TIMESERIES_DAYS - 1);
+            List<Map<String, Object>> timeseries = new java.util.ArrayList<>();
+            for (int i = 0; i < TIMESERIES_DAYS; i++) {
+                java.time.LocalDate day = firstDay.plusDays(i);
+                Long jobs = jobRepository.countByCreatedAtBetween(day.atStartOfDay(), day.plusDays(1).atStartOfDay());
+                timeseries.add(Map.of("date", day.toString(), "jobs", jobs != null ? jobs : 0L));
+            }
+            stats.put("timeseries", timeseries);
 
             return ResponseEntity.ok(stats);
         } catch (Exception e) {

@@ -129,4 +129,15 @@ class JobCompletionTest {
         return mockMvc.perform(put("/api/jobs/{id}/complete", jobId).with(WORKER)
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
+
+    @Test
+    void badSearchInputIsRejectedWithAReasonNotAServerError() throws Exception {
+        mockMvc.perform(get("/api/jobs/search").param("status", "bogus").with(CLIENT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Unknown job status: bogus"));
+        mockMvc.perform(get("/api/jobs/search").param("page", "-1").with(CLIENT))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/jobs/search").param("status", "open").with(CLIENT))
+                .andExpect(status().isOk());
+    }
 }

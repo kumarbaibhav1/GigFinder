@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wallet, DollarSign, ChevronDown, ChevronUp } from 'lucide-react';
-import { Button } from './ui/Button';
+import axios from 'axios';
 
 interface WalletWidgetProps {
   className?: string;
@@ -11,17 +11,18 @@ export const WalletWidget: React.FC<WalletWidgetProps> = ({ className }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [balance, setBalance] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     // Fetch wallet balance
     const fetchBalance = async () => {
       try {
-        // In real app, call API to get wallet balance
-        // const response = await axios.get('/api/wallet/balance');
-        // setBalance(response.data.balance);
-        setBalance(1250); // Mock data
+        const response = await axios.get('/api/wallet/balance');
+        setBalance(Number(response.data.balance ?? 0));
+        setFailed(false);
       } catch (error) {
         console.error('Failed to fetch wallet balance:', error);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -42,7 +43,7 @@ export const WalletWidget: React.FC<WalletWidgetProps> = ({ className }) => {
         <div className="flex items-center gap-1">
           <DollarSign className="w-4 h-4 text-green-500" />
           <span className="text-sm font-medium">
-            {loading ? '...' : `₹${balance.toLocaleString()}`}
+            {loading ? '...' : failed ? '—' : `₹${balance.toLocaleString('en-IN')}`}
           </span>
         </div>
         {isOpen ? (
@@ -64,20 +65,17 @@ export const WalletWidget: React.FC<WalletWidgetProps> = ({ className }) => {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-medium">Wallet Balance</h3>
                 <span className="text-lg font-bold text-green-500">
-                  ₹{balance.toLocaleString()}
+                  {failed ? '—' : `₹${balance.toLocaleString('en-IN')}`}
                 </span>
               </div>
-              
-              <div className="space-y-2">
-                <Button variant="outline" size="sm" className="w-full">
-                  <DollarSign className="w-4 h-4 mr-2" />
-                  Add Money
-                </Button>
-                <Button variant="outline" size="sm" className="w-full">
-                  <Wallet className="w-4 h-4 mr-2" />
-                  View Transactions
-                </Button>
-              </div>
+              {failed ? (
+                <p className="text-xs text-red-500">Could not load your balance. Try again later.</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Earnings from completed jobs are credited here. Adding money and
+                  transaction history are not available yet.
+                </p>
+              )}
             </div>
           </motion.div>
         )}

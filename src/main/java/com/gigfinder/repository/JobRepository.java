@@ -31,6 +31,8 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
         @Param("status") JobStatus status);
     List<Job> findByClientUser(User user);
 
+    long countByStatusIn(java.util.Collection<JobStatus> statuses);
+
     /** Jobs a worker has accepted (any status after OPEN), newest first. */
     List<Job> findByWorkerOrderByCreatedAtDesc(User worker);
     

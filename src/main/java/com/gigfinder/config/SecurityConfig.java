@@ -88,6 +88,7 @@ public class SecurityConfig {
                           .requestMatchers(HttpMethod.GET, "/api/service-packages/**").authenticated()
                           // Worker endpoints
                           .requestMatchers(HttpMethod.GET, "/api/workers").permitAll()
+                          .requestMatchers(HttpMethod.GET, "/api/workers/{id:\\d+}").permitAll()
                           .requestMatchers(HttpMethod.GET, "/api/workers/me").authenticated()
                           .requestMatchers(HttpMethod.PUT, "/api/workers/verification").authenticated()
                           .requestMatchers(HttpMethod.PUT, "/api/workers/availability").authenticated()

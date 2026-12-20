@@ -73,6 +73,15 @@ public class WorkerController {
         return toPublic(workerProfileRepository.findAll());
     }
 
+    /** Public profile of one verified worker; anyone else is reported as not found. */
+    @GetMapping("/{id:\\d+}")
+    public ResponseEntity<?> getWorker(@PathVariable Long id) {
+        return workerProfileRepository.findById(id)
+                .filter(w -> w.getVerificationStatus() == com.gigfinder.model.enums.VerificationStatus.VERIFIED)
+                .<ResponseEntity<?>>map(w -> ResponseEntity.ok(WorkerPublicDTO.from(w)))
+                .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "Worker not found")));
+    }
+
     @GetMapping("/search")
     public List<WorkerPublicDTO> searchWorkersBySkill(@RequestParam String skill) {
         return toPublic(workerProfileRepository.findBySkillsContaining(skill));
