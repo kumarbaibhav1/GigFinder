@@ -14,7 +14,7 @@ import {
   Upload
 } from 'lucide-react'
 import axios from 'axios'
-import ReportButton from '../../components/ReportModal'
+import ClientJobActions, { GatewayInfo, PaymentInfo } from '../../components/ClientJobActions'
 import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../lib/auth'
 import { useWebSocket } from '../../hooks/useWebSocket'
@@ -39,6 +39,8 @@ export default function ClientDashboard() {
   useWebSocket(user ? String(user.id) : undefined)
   const [jobCategories, setJobCategories] = useState<any>({})
   const [jobs, setJobs] = useState<Job[]>([])
+  const [payments, setPayments] = useState<PaymentInfo[]>([])
+  const [gateway, setGateway] = useState<GatewayInfo | null>(null)
   const [form, setForm] = useState({ 
     title: '', 
     description: '', 
@@ -63,7 +65,13 @@ export default function ClientDashboard() {
     axios.get('/api/jobs/categories').then(r => setJobCategories(r.data)).catch(() => {})
     if (token) axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
     axios.get('/api/jobs/me').then(r => setJobs(r.data)).catch(()=>{})
+    loadPayments()
+    axios.get('/api/payments/gateway').then(r => setGateway(r.data)).catch(() => setGateway(null))
   }, [])
+
+  function loadPayments() {
+    axios.get('/api/payments/client').then(r => setPayments(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+  }
 
   const captureLocation = () => {
     if (!navigator.geolocation) return alert('Geolocation not supported')
@@ -387,7 +395,12 @@ export default function ClientDashboard() {
                         {job.status === 'IN_PROGRESS' && <CompletionCode jobId={job.id} />}
                       </div>
                       
-                      <ClientJobActions job={job} />
+                      <ClientJobActions
+                        job={job}
+                        payment={payments.find(p => p.jobId === job.id)}
+                        gateway={gateway}
+                        onChanged={loadPayments}
+                      />
                     </div>
                   </motion.div>
                 ))}
@@ -417,17 +430,6 @@ export default function ClientDashboard() {
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-// What the client can do with one of their jobs, depending on its status.
-function ClientJobActions({ job }: { job: { id: number; status: string } }) {
-  const hasWorker = ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED'].includes(job.status)
-  if (!hasWorker) return null
-  return (
-    <div className="flex flex-col items-end gap-2">
-      <ReportButton jobId={job.id} against="worker" />
     </div>
   )
 }

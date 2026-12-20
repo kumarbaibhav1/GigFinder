@@ -19,6 +19,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByWorker(User worker);
     List<Payment> findByStatus(PaymentStatus status);
     Optional<Payment> findByJobId(Long jobId);
+
+    /** Loads a payment with a row lock, so it can't be settled twice at the same time. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.id = :id")
+    Optional<Payment> findByIdForUpdate(@Param("id") Long id);
     List<Payment> findByClientAndStatus(User client, PaymentStatus status);
     List<Payment> findByWorkerAndStatus(User worker, PaymentStatus status);
     

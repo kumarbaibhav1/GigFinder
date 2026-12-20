@@ -12,7 +12,9 @@ import com.gigfinder.repository.JobAssignmentRepository;
 import com.gigfinder.repository.UserRepository;
 import com.gigfinder.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,7 +30,21 @@ public class PaymentService {
     private final JobRepository jobRepository;
     private final JobAssignmentRepository jobAssignmentRepository;
     private final UserRepository userRepository;
+    private final WalletService walletService;
+
+    /**
+     * There is no real payment gateway yet. When this is on (dev profile), "processing" a payment
+     * succeeds at once without charging anyone, so the flow can be tried end to end. Off by
+     * default: then paying online answers 501 instead of pretending money moved.
+     */
+    @Value("${app.payments.simulated-gateway-enabled:false}")
+    private boolean simulatedGatewayEnabled;
+
+    public boolean isGatewayAvailable() {
+        return simulatedGatewayEnabled;
+    }
     
+    @Transactional
     public PaymentResponseDTO createPayment(PaymentRequestDTO paymentRequest) {
         String username = SecurityUtil.getCurrentUsername();
         User currentUser = userRepository.findByEmail(username)
@@ -42,20 +58,29 @@ public class PaymentService {
             throw new RuntimeException("Not authorized to make payment for this job");
         }
         
+        if (job.getStatus() != com.gigfinder.model.enums.JobStatus.COMPLETED) {
+            throw new RuntimeException("You can pay once the job is completed");
+        }
+        if (!simulatedGatewayEnabled) {
+            throw new PaymentGatewayUnavailableException();
+        }
+
         // Check if payment already exists for this job
         Optional<Payment> existingPayment = paymentRepository.findByJobId(job.getId());
         if (existingPayment.isPresent()) {
             throw new RuntimeException("Payment already exists for this job");
         }
         
-        // Get the assigned worker
-        var assignment = jobAssignmentRepository.findByJob(job)
-                .orElseThrow(() -> new RuntimeException("No worker assigned to this job"));
-        
+        // The worker who did the job
+        User worker = job.getWorker() != null ? job.getWorker()
+                : jobAssignmentRepository.findByJob(job)
+                        .map(a -> a.getWorker().getUser())
+                        .orElseThrow(() -> new RuntimeException("No worker assigned to this job"));
+
         Payment payment = Payment.builder()
                 .job(job)
                 .client(currentUser)
-                .worker(assignment.getWorker().getUser())
+                .worker(worker)
                 .amount(paymentRequest.getAmount())
                 .status(PaymentStatus.PENDING)
                 .paymentMethod(paymentRequest.getPaymentMethod())
@@ -66,12 +91,13 @@ public class PaymentService {
         return convertToPaymentResponseDTO(savedPayment);
     }
     
+    @Transactional
     public PaymentResponseDTO processPayment(Long paymentId) {
         String username = SecurityUtil.getCurrentUsername();
         User currentUser = userRepository.findByEmail(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Payment payment = paymentRepository.findById(paymentId)
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() -> new RuntimeException("Payment not found"));
 
         // Only the client who owes the payment may settle it. Answer "not found" to
@@ -84,24 +110,19 @@ public class PaymentService {
             throw new PaymentStateException("Payment cannot be processed: it is " + payment.getStatus());
         }
 
-        // Simulate payment processing
-        try {
-            // In a real application, this would integrate with a payment gateway
-            payment.setStatus(PaymentStatus.PROCESSING);
-            paymentRepository.save(payment);
-            
-            // Simulate successful payment
-            payment.setStatus(PaymentStatus.COMPLETED);
-            payment.setPaymentDate(LocalDateTime.now());
-            Payment savedPayment = paymentRepository.save(payment);
-            
-            return convertToPaymentResponseDTO(savedPayment);
-        } catch (Exception e) {
-            payment.setStatus(PaymentStatus.FAILED);
-            payment.setFailureReason(e.getMessage());
-            paymentRepository.save(payment);
-            throw new RuntimeException("Payment processing failed: " + e.getMessage());
+        if (!simulatedGatewayEnabled) {
+            throw new PaymentGatewayUnavailableException();
         }
+
+        // Test-mode gateway: nothing is charged. A real gateway integration must mark the payment
+        // COMPLETED only once the provider confirms the charge (e.g. a verified webhook).
+        payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setPaymentDate(LocalDateTime.now());
+        Payment savedPayment = paymentRepository.save(payment);
+
+        // Same transaction: the payment can't be COMPLETED without the worker being credited.
+        walletService.creditJobEarning(savedPayment);
+        return convertToPaymentResponseDTO(savedPayment);
     }
     
     public List<PaymentResponseDTO> getClientPayments() {
@@ -139,6 +160,12 @@ public class PaymentService {
         return convertToPaymentResponseDTO(payment);
     }
     
+    public static class PaymentGatewayUnavailableException extends RuntimeException {
+        public PaymentGatewayUnavailableException() {
+            super("Online payment is not available yet: no payment gateway is set up");
+        }
+    }
+
     public static class PaymentStateException extends RuntimeException {
         public PaymentStateException(String message) {
             super(message);

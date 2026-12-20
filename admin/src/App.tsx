@@ -8,6 +8,7 @@ import WorkerVerification from './pages/WorkerVerification'
 import Jobs from './pages/Jobs'
 import Users from './pages/Users'
 import Disputes from './pages/Disputes'
+import Payouts from './pages/Payouts'
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -59,6 +60,7 @@ function App() {
                   <Link to="/jobs" className="text-muted-foreground hover:text-foreground">Jobs</Link>
                   <Link to="/users" className="text-muted-foreground hover:text-foreground">Users</Link>
                   <Link to="/disputes" className="text-muted-foreground hover:text-foreground">Reports</Link>
+                  <Link to="/payouts" className="text-muted-foreground hover:text-foreground">Payouts</Link>
                 </div>
               </div>
               <div className="flex items-center space-x-4">
@@ -82,6 +84,7 @@ function App() {
           <Route path="/jobs" element={<Jobs />} />
           <Route path="/users" element={<Users />} />
           <Route path="/disputes" element={<Disputes />} />
+          <Route path="/payouts" element={<Payouts />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

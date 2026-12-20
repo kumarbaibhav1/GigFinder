@@ -35,7 +35,11 @@ const router = createBrowserRouter([
           <WorkerDashboard />
         </ProtectedRoute>
       ) },
-      { path: 'profile', element: <Profile /> },
+      { path: 'profile', element: (
+        <ProtectedRoute allow={['CLIENT','WORKER','ADMIN']}>
+          <Profile />
+        </ProtectedRoute>
+      ) },
       { path: 'services', element: <Services /> },
       { path: 'service/:id', element: <ServiceDetail /> },
       { path: 'admin', element: (

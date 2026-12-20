@@ -61,15 +61,19 @@ class WalletControllerTest {
 
     @Test
     void withdrawAcceptsWholeNumberAmounts() throws Exception {
-        post("/api/wallet/withdraw", "{\"amount\":100,\"bankAccount\":\"123456789012\"}")
+        post("/api/wallet/withdraw", "{\"amount\":100,\"bankAccount\":\"123456789012\","
+                + "\"ifsc\":\"HDFC0001234\",\"accountHolder\":\"Test Client\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newBalance").value(400.0))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("********9012")));
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("****9012")))
+                .andExpect(jsonPath("$.transaction.status").value("PENDING"))
+                .andExpect(jsonPath("$.transaction.payoutAccount").value("Bank ****9012 (HDFC0001234)"));
     }
 
     @Test
     void withdrawRejectsOverdraft() throws Exception {
-        post("/api/wallet/withdraw", "{\"amount\":500.01,\"bankAccount\":\"123456789012\"}")
+        post("/api/wallet/withdraw", "{\"amount\":500.01,\"bankAccount\":\"123456789012\","
+                + "\"ifsc\":\"HDFC0001234\",\"accountHolder\":\"Test Client\"}")
                 .andExpect(status().isBadRequest());
 
         assertEquals(0, new BigDecimal("500.00").compareTo(balance()));

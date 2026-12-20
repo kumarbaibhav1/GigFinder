@@ -1,9 +1,14 @@
 package com.gigfinder.service;
 
+import com.gigfinder.model.Notification;
+import com.gigfinder.model.User;
+import com.gigfinder.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Map;
 
 @Service
@@ -11,6 +16,22 @@ import java.util.Map;
 public class NotificationService {
     
     private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationRepository notificationRepository;
+
+    /** Saves a notification for the bell and pushes it to the user's live topic. */
+    public void notify(User user, String type, String title, String message, Map<String, Object> data) {
+        notificationRepository.save(Notification.builder()
+                .user(user)
+                .title(title)
+                .message(message)
+                .readStatus(false)
+                .createdAt(LocalDateTime.now())
+                .build());
+        Map<String, Object> payload = new HashMap<>(data);
+        payload.put("title", title);
+        payload.put("message", message);
+        sendJobNotification(user.getId(), type, payload);
+    }
     
     public void sendJobNotification(Long userId, String type, Map<String, Object> data) {
         messagingTemplate.convertAndSend("/topic/user/" + userId, Map.of(
