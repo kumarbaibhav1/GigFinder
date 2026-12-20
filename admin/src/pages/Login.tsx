@@ -22,8 +22,15 @@ export default function Login({ onLogin }: LoginProps) {
     setError('')
 
     try {
-      const response = await axios.post('/api/admin/login', formData)
+      // There is no separate admin login: use the normal one and only accept admins.
+      // (The server enforces this too: /api/admin/** requires the ADMIN role.)
+      const response = await axios.post('/api/auth/login', formData)
+      if (response.data?.user?.role !== 'ADMIN') {
+        setError('This account does not have admin access.')
+        return
+      }
       localStorage.setItem('adminToken', response.data.token)
+      axios.defaults.headers.common['Authorization'] = `Bearer ${response.data.token}`
       onLogin()
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Login failed. Please check your credentials.')

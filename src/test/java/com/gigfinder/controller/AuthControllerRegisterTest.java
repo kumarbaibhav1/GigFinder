@@ -45,6 +45,25 @@ class AuthControllerRegisterTest {
         assertTrue(userRepository.findByEmail(EMAIL).isEmpty());
     }
 
+    @org.junit.jupiter.api.Test
+    void duplicatePhoneIsAClearConflict() throws Exception {
+        register("CLIENT").andExpect(status().isCreated());
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Other","email":"other@example.com","phone":"9000000001","password":"secret12","role":"CLIENT"}
+                        """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Phone number already registered"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void validationErrorsExplainTheProblem() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Short","email":"short@example.com","phone":"9000000009","password":"123","role":"CLIENT"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Password must be at least 6 characters long"));
+    }
+
     private ResultActions register(String role) throws Exception {
         String body = """
                 {"name":"New User","email":"%s","phone":"9000000001","password":"secret12","role":"%s"}

@@ -1,6 +1,7 @@
 package com.gigfinder.model;
 
 import com.gigfinder.model.enums.Role;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -24,6 +25,8 @@ public class User {
     @Column(unique = true)
     private String email;
 
+    // Never serialize: entities sometimes reach JSON responses directly.
+    @JsonIgnore
     @Column(name = "password_hash")
     private String passwordHash;
 

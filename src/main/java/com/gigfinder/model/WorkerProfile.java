@@ -1,6 +1,7 @@
 package com.gigfinder.model;
 
 import com.gigfinder.model.enums.VerificationStatus;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -61,9 +62,13 @@ public class WorkerProfile {
     @Builder.Default
     private Boolean isAvailable = true;
 
+    // Identity numbers are never serialized from the entity; endpoints that need them
+    // (admin verification, the owner's masked view) copy them out explicitly.
+    @JsonIgnore
     @Column(name = "aadhaar_number")
     private String aadhaarNumber;
 
+    @JsonIgnore
     @Column(name = "pan_number")
     private String panNumber;
 

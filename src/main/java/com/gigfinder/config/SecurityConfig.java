@@ -3,6 +3,7 @@ package com.gigfinder.config;
 import com.gigfinder.security.JwtAuthenticationFilter;
 import com.gigfinder.service.UserDetailsServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,6 +16,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
+import java.util.List;
 
 @Configuration
 @EnableMethodSecurity(jsr250Enabled = true)
@@ -26,22 +28,34 @@ public class SecurityConfig {
     @Autowired
     private UserDetailsServiceImpl userDetailsService;
 
+    @Value("${app.cors.allowed-origins}")
+    private List<String> allowedOrigins;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
           .csrf(csrf -> csrf.disable())
           .cors(cors -> {})
-          .headers(headers -> headers.frameOptions().disable()) // Allow H2 console frames
+          // SAMEORIGIN rather than off: the dev-only H2 console needs frames, nothing else does.
+          .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
           .userDetailsService(userDetailsService) // ➤ this tells Spring to use your UserDetailsService
           .authorizeHttpRequests(auth -> auth
               // Public endpoints
               .requestMatchers("/").permitAll()
               .requestMatchers("/h2-console/**").permitAll()
+              // WebSocket handshake: authentication happens on the STOMP CONNECT frame instead
+              // (WebSocketAuthInterceptor), since browsers can't add headers to the handshake.
+              .requestMatchers("/ws/**").permitAll()
               .requestMatchers("/api/auth/**","/api/categories/**").permitAll()
-              .requestMatchers(HttpMethod.GET, "/api/jobs/**").permitAll()
-              .requestMatchers(HttpMethod.GET, "/api/jobs").permitAll()
+              // Spring uses the first matching rule, so these must come before the
+              // permitAll for GET /api/jobs/** below.
               .requestMatchers(HttpMethod.GET, "/api/jobs/me").authenticated()
               .requestMatchers(HttpMethod.GET, "/api/jobs/search").authenticated()
+              .requestMatchers(HttpMethod.GET, "/api/jobs/ratings").authenticated()
+              .requestMatchers(HttpMethod.GET, "/api/jobs/worker/nearby").authenticated()
+              .requestMatchers(HttpMethod.GET, "/api/jobs/*/completion-code").authenticated()
+              .requestMatchers(HttpMethod.GET, "/api/jobs/**").permitAll()
+              .requestMatchers(HttpMethod.GET, "/api/jobs").permitAll()
               .requestMatchers(HttpMethod.POST, "/api/jobs").authenticated()
               .requestMatchers(HttpMethod.PUT, "/api/jobs/*/accept").authenticated()
               .requestMatchers(HttpMethod.PUT, "/api/jobs/*/start").authenticated()
@@ -50,7 +64,6 @@ public class SecurityConfig {
                           .requestMatchers(HttpMethod.POST, "/api/jobs/reports").authenticated()
                           .requestMatchers(HttpMethod.GET, "/api/notifications/**").authenticated()
                           .requestMatchers(HttpMethod.PUT, "/api/notifications/**").authenticated()
-                          .requestMatchers(HttpMethod.GET, "/api/jobs/ratings").authenticated()
                           .requestMatchers(HttpMethod.POST, "/api/payments").authenticated()
                           .requestMatchers(HttpMethod.PUT, "/api/payments/**").authenticated()
                           .requestMatchers(HttpMethod.GET, "/api/payments/**").authenticated()
@@ -95,7 +108,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:5173", "http://localhost:5174"));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);

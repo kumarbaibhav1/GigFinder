@@ -1,6 +1,8 @@
 package com.gigfinder.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +12,7 @@ import com.gigfinder.model.User;
 import com.gigfinder.model.enums.JobStatus;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificationExecutor<Job> {
@@ -27,6 +30,9 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
         @Param("maxLon") double maxLon,
         @Param("status") JobStatus status);
     List<Job> findByClientUser(User user);
+
+    /** Jobs a worker has accepted (any status after OPEN), newest first. */
+    List<Job> findByWorkerOrderByCreatedAtDesc(User worker);
     
     @Query("SELECT COUNT(j) FROM Job j WHERE j.status = :status")
     Long countByStatus(@Param("status") String status);
@@ -45,4 +51,9 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
     
     @Query("SELECT c.name FROM Job j JOIN j.category c GROUP BY c.name ORDER BY COUNT(j) DESC LIMIT 1")
     String findMostPopularCategory();
+
+    /** Loads a job with a row lock, so two workers can't accept it at the same time. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM Job j WHERE j.id = :id")
+    Optional<Job> findByIdForUpdate(@Param("id") Long id);
 }

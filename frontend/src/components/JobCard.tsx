@@ -1,16 +1,15 @@
 import React, { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/Card'
 import { Button } from './ui/Button'
-import { MapPin, DollarSign, Clock, CheckCircle, Navigation, Image as ImageIcon, KeyRound } from 'lucide-react'
+import { MapPin, DollarSign, Clock, CheckCircle, Navigation, KeyRound } from 'lucide-react'
 import axios from 'axios'
 
 export default function JobCard({ job, onUpdate, showActions = true }: { job: any; onUpdate?: () => void; showActions?: boolean }) {
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [proofFile, setProofFile] = useState<File | null>(null)
   const [otp, setOtp] = useState('')
-  const [phone, setPhone] = useState('')
-  const [verifying, setVerifying] = useState(false)
-  const [verified, setVerified] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  const [completeError, setCompleteError] = useState('')
 
   const acceptJob = async () => {
     await axios.put(`/api/jobs/${job.id}/accept`)
@@ -25,6 +24,7 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
     onUpdate && onUpdate()
   }
   const openComplete = () => {
+    setCompleteError('')
     setShowCompleteModal(true)
   }
   const uploadProof = async () => {
@@ -34,21 +34,21 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
     fd.append('jobId', String(job.id))
     await axios.post('/api/upload/job-proof', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
   }
-  const verifyCompletionOtp = async () => {
-    setVerifying(true)
+  // The customer sees a completion code in their app and reads it to the worker.
+  const completeJob = async () => {
+    setCompleting(true)
+    setCompleteError('')
     try {
       await uploadProof()
-      const res = await axios.post(`/api/jobs/${job.id}/complete/verify-otp`, { phone, otp })
-      setVerified(true)
+      await axios.put(`/api/jobs/${job.id}/complete`, { otp: otp.trim() })
+      setShowCompleteModal(false)
+      setOtp('')
+      onUpdate && onUpdate()
+    } catch (e: any) {
+      setCompleteError(e?.response?.data?.error || 'Could not complete the job.')
     } finally {
-      setVerifying(false)
+      setCompleting(false)
     }
-  }
-  const completeJob = async () => {
-    if (!verified) return
-    await axios.put(`/api/jobs/${job.id}/complete`)
-    setShowCompleteModal(false)
-    onUpdate && onUpdate()
   }
 
   return (
@@ -74,8 +74,7 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
             {job.status === 'ASSIGNED' && (<Button variant="gradient" onClick={startJob}>Start</Button>)}
             {job.status === 'IN_PROGRESS' && (
               <>
-                <Button variant="outline" onClick={openComplete}><ImageIcon className="w-4 h-4 mr-1" />Proof & OTP</Button>
-                <Button variant="gradient" onClick={completeJob} disabled={!verified}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
+                <Button variant="gradient" onClick={openComplete}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
               </>
             )}
           </div>
@@ -91,22 +90,14 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
                   <input type="file" accept="image/*" onChange={e => setProofFile((e.target.files && e.target.files[0]) || null)} />
                 </div>
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Customer Phone</label>
-                  <input className="w-full bg-transparent border border-white/20 rounded-lg px-3 py-2" placeholder="Enter customer's phone" value={phone} onChange={e => setPhone(e.target.value)} />
+                  <label className="text-sm font-medium mb-2 flex items-center gap-1"><KeyRound className="w-4 h-4" />Completion code</label>
+                  <input className="w-full bg-transparent border border-white/20 rounded-lg px-3 py-2 tracking-widest" inputMode="numeric" maxLength={6} placeholder="6-digit code from the customer" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} />
+                  <p className="text-xs text-muted-foreground mt-1">Ask the customer for the code shown with this job in their app.</p>
                 </div>
-                <div>
-                  <label className="text-sm font-medium mb-2 block">Completion OTP</label>
-                  <div className="flex gap-2">
-                    <input className="flex-1 bg-transparent border border-white/20 rounded-lg px-3 py-2" placeholder="Enter OTP" value={otp} onChange={e => setOtp(e.target.value)} />
-                    <Button variant="outline" onClick={verifyCompletionOtp} disabled={verifying || !proofFile || !phone || !otp}>
-                      <KeyRound className="w-4 h-4 mr-1" />Verify
-                    </Button>
-                  </div>
-                  {verified && <p className="text-xs text-green-500 mt-1">OTP verified. You can complete the job.</p>}
-                </div>
+                {completeError && <p className="text-sm text-red-500">{completeError}</p>}
                 <div className="flex justify-end gap-2 pt-2">
                   <Button variant="outline" onClick={() => setShowCompleteModal(false)}>Cancel</Button>
-                  <Button variant="gradient" onClick={completeJob} disabled={!verified}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
+                  <Button variant="gradient" onClick={completeJob} disabled={completing || !proofFile || otp.length !== 6}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
                 </div>
               </div>
             </div>

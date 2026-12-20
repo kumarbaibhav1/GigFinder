@@ -382,6 +382,8 @@ export default function ClientDashboard() {
                             </div>
                           )}
                         </div>
+
+                        {job.status === 'IN_PROGRESS' && <CompletionCode jobId={job.id} />}
                       </div>
                       
                       <div className="flex items-center gap-2">
@@ -427,4 +429,33 @@ export default function ClientDashboard() {
   )
 }
 
+// Shown to the client while a job is in progress. The worker needs this code to mark
+// the job complete, so the client only hands it over once they are happy with the work.
+function CompletionCode({ jobId }: { jobId: number }) {
+  const [code, setCode] = useState<string | null>(null)
+  const [error, setError] = useState('')
 
+  const reveal = async () => {
+    setError('')
+    try {
+      const res = await axios.get(`/api/jobs/${jobId}/completion-code`)
+      setCode(res.data.code)
+    } catch (e: any) {
+      setError(e?.response?.data?.error || 'Could not load the completion code.')
+    }
+  }
+
+  return (
+    <div className="mt-3 text-sm">
+      {code ? (
+        <p>
+          Completion code: <span className="font-mono font-semibold tracking-widest">{code}</span>
+          <span className="block text-xs text-muted-foreground">Give this to the worker only when the job is done.</span>
+        </p>
+      ) : (
+        <Button variant="outline" size="sm" onClick={reveal}>Show completion code</Button>
+      )}
+      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+    </div>
+  )
+}

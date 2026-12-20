@@ -107,6 +107,13 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Real PostgreSQL for PostgresSchemaTest (downloads a PostgreSQL binary; no Docker) -->
+        <dependency>
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>2.1.0</version>
+            <scope>test</scope>
+        </dependency>
 
         <!-- JWT library - Updated to modern version -->
         <dependency>

@@ -7,6 +7,7 @@ import com.gigfinder.model.JobAssignment;
 import com.gigfinder.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
 import java.util.List;
@@ -24,6 +25,7 @@ public class SchedulingService {
     private final WorkerProfileRepository workerRepository;
     private final UserRepository userRepository;
     
+    @Transactional
     public List<WorkerAvailability> setWorkerAvailability(List<WorkerAvailability> availabilities) {
         String username = SecurityUtil.getCurrentUsername();
         User currentUser = userRepository.findByEmail(username)
@@ -86,8 +88,19 @@ public class SchedulingService {
     }
     
     public JobSchedule updateScheduleStatus(Long scheduleId, ScheduleStatus status) {
+        String username = SecurityUtil.getCurrentUsername();
+        User currentUser = userRepository.findByEmail(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
         JobSchedule schedule = scheduleRepository.findById(scheduleId)
                 .orElseThrow(() -> new RuntimeException("Schedule not found"));
+
+        // Only the two people on the job may change its schedule.
+        boolean isClient = schedule.getJob().getClient().getUser().getId().equals(currentUser.getId());
+        boolean isWorker = schedule.getWorker().getUser().getId().equals(currentUser.getId());
+        if (!isClient && !isWorker) {
+            throw new RuntimeException("Not authorized to update this schedule");
+        }
         
         schedule.setStatus(status);
         return scheduleRepository.save(schedule);

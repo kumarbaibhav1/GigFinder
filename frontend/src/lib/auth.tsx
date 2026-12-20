@@ -7,7 +7,7 @@ type AuthCtx = {
   user: User | null
   token: string | null
   login: (email: string, password: string) => Promise<void>
-  sendOtp: (phoneNumber: string) => Promise<string | void>
+  sendOtp: (phoneNumber: string) => Promise<void>
   verifyOtp: (phoneNumber: string, otp: string) => Promise<void>
   logout: () => void
 }
@@ -39,8 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const sendOtp = async (phoneNumber: string) => {
-    const res = await axios.post('/api/auth/send-otp', { phoneNumber })
-    return res.data?.otp
+    await axios.post('/api/auth/send-otp', { phoneNumber })
   }
 
   const verifyOtp = async (phoneNumber: string, otp: string) => {

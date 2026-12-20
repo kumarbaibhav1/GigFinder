@@ -1,166 +1,160 @@
-# GigFinder - Enterprise Home Services Platform
+# GigFinder - Home Services Platform
 
-A comprehensive full-stack web application connecting clients with verified skilled workers for various service-based jobs, including construction and household services.
+A full-stack web app connecting clients with verified skilled workers for household and
+construction jobs. It has three parts:
+
+- **Backend**: Spring Boot REST API + WebSocket notifications (`src/`)
+- **Customer app**: React app for clients and workers (`frontend/`)
+- **Admin panel**: React app for admins (`admin/`)
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Java 17+
+- Java 21
 - Maven 3.9+
-- PostgreSQL 14+
 - Node.js 18+
+- PostgreSQL 14+ (only for the `postgres` profile; local development uses in-memory H2)
 
-### Environment Setup
-1. Create PostgreSQL database: `gigfinder`
-2. Update `application.properties` with your database credentials
-3. Run the application: `mvn spring-boot:run`
-4. Frontend will be available at: `http://localhost:5173`
+### Run locally
+```bash
+./start-all.sh          # macOS/Linux
+start-all.bat           # Windows (runs run.ps1)
+```
+Or start each part yourself:
+```bash
+mvn spring-boot:run                      # backend on http://localhost:8081
+cd frontend && npm install && npm run dev   # customer app on http://localhost:5173
+cd admin && npm install && npm run dev      # admin panel on http://localhost:5174
+```
 
-## 🎯 Enterprise Features
+With no profile set, the backend runs the **`dev`** profile:
+- an in-memory H2 database (PostgreSQL mode), reset on every restart
+- the H2 console at http://localhost:8081/h2-console (JDBC URL `jdbc:h2:mem:gigfinder`, user `sa`)
+- OTP codes are written to the backend log (there is no SMS provider yet)
+- these demo accounts:
 
-### ✅ Phase 1-3: Core MVP (Completed)
-- **User Authentication**: JWT-based login/registration for Clients & Workers
-- **Job Lifecycle**: OPEN → ASSIGNED → IN_PROGRESS → COMPLETED
-- **Worker Verification**: Document upload (Aadhaar, address proof)
-- **Real-time Notifications**: Job updates, worker assignments
-- **Payment History**: Track all transactions
+| Role   | Email            | Password    | Phone      |
+|--------|------------------|-------------|------------|
+| Admin  | `admin@test.com` | `admin1234` | 7000000000 |
+| Client | `user@test.com`  | `secret12`  | 7000000001 |
 
-### ✅ Phase 4: Smart Matching & UX
-- **Radius-based Search**: Find workers within specified distance
-- **Worker Availability Toggle**: Online/Offline status
-- **Instant Hire**: Quick worker matching for urgent jobs
-- **Enhanced Job Cards**: Urban Company-style UI with status tracking
+The demo accounts exist only in `dev`; never use these passwords anywhere else.
 
-### ✅ Phase 5: Payment & Wallet System
-- **In-app Wallet**: Load money, track balance
-- **UPI Integration**: Add money via UPI
-- **Worker Payouts**: Direct bank transfers
-- **Transaction History**: Complete payment logs
+### Run with PostgreSQL
+Create an empty database, then:
+```bash
+export DB_URL=jdbc:postgresql://localhost:5432/gigfinder
+export DB_USERNAME=gigfinder
+export DB_PASSWORD=...
+export JWT_SECRET=...          # at least 32 random characters
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+```
+Flyway creates the schema on first start. The `cloud` profile is an alias for `postgres`.
 
-### ✅ Phase 6: Admin Dashboard & Analytics
-- **Platform Analytics**: Jobs, users, revenue metrics
-- **Geo Heatmaps**: High-demand area visualization
-- **Worker Leaderboard**: Top-rated professionals
-- **Fraud Detection**: Report management system
-- **User Management**: Ban/unban functionality
+| Variable | Needed | Purpose |
+|----------|--------|---------|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `postgres` profile | Database connection |
+| `JWT_SECRET` | outside `dev` | Signs login tokens. Startup fails without it. |
+| `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_PASSWORD` | optional | Creates the first admin on a fresh database. The password needs at least 12 characters. |
+| `CORS_ALLOWED_ORIGINS` | optional | Comma-separated browser origins (default: `http://localhost:5173,http://localhost:5174`) |
 
-### ✅ Phase 7: Multi-Language Support
-- **Language Selector**: English, Hindi, Marathi, Bengali, Tamil
-- **Regional Support**: Localized UI elements
-- **Cultural Adaptation**: India-specific features
+### Tests
+```bash
+mvn test
+```
+This includes `PostgresSchemaTest`, which runs every migration against a real PostgreSQL
+server (an embedded binary, no Docker needed) and checks the entities against the result.
+
+## 🎯 Features
+
+### Core
+- **Accounts**: JWT login for clients, workers and admins. Public sign-up is limited to clients and workers.
+- **Phone login (OTP)**: for existing clients and workers. Codes expire after 5 minutes, allow 5 attempts and are never returned by the API.
+- **Job lifecycle**: OPEN → ASSIGNED → IN_PROGRESS → COMPLETED.
+  - Only verified workers can accept jobs, at most 5 a day.
+  - To finish a job, the worker uploads a proof photo and enters a 6-digit completion code. The client sees that code under the job in their dashboard and shares it once they're happy with the work.
+- **Worker verification**: workers upload documents (Aadhaar, PAN, etc.) and admins approve or reject them.
+- **Ratings**: after completion, the client and the worker can each rate the other once. Worker averages come straight from the stored ratings.
+- **Notifications**: a notification bell with unread count, plus live pop-ups over WebSocket. Each user receives only their own notifications.
+
+### Matching
+- **Radius search**: nearby open jobs (`/api/jobs/nearby`) and nearby available workers (`/api/workers/available`).
+- **Availability toggle**: workers switch themselves online or offline.
+
+### Payments and wallet
+- **Payment records**: a client creates a payment for their job and marks it paid. Payment processing is **simulated**: no payment gateway is connected yet.
+- **Wallet**: balance and withdrawals work. **Adding money is disabled** (it returns 501), because without a gateway nothing confirms the money was paid. Set `app.wallet.unverified-topup-enabled=true` only for local testing.
+- **Not built yet**: UPI collection, real bank payouts and a wallet transaction history.
+
+### Admin panel
+- Platform statistics, pending worker verifications, user ban/unban, job reassignment, fraud reports and category management.
+- The job location heatmap and worker leaderboard are API-only for now (no admin screen yet).
+
+### Planned
+- **Multiple languages** (English, Hindi, Marathi, Bengali, Tamil). There is a language selector component, but it isn't wired in and has no translations yet.
 
 ## 🛠 Technical Stack
 
-### Backend
-- **Spring Boot 3.3.2**: RESTful APIs
-- **Spring Security**: JWT authentication
-- **PostgreSQL**: Primary database
-- **Flyway**: Database migrations
-- **Hibernate**: ORM framework
+**Backend:** Spring Boot 3.3, Spring Security (JWT, BCrypt), Spring Data JPA/Hibernate,
+Flyway, PostgreSQL (H2 for local development), STOMP over SockJS.
 
-### Frontend
-- **React 18**: Component-based UI
-- **TypeScript**: Type safety
-- **Tailwind CSS**: Modern styling
-- **React Router**: Client-side routing
-- **Axios**: HTTP client
+**Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router, Axios.
 
-## 📊 API Endpoints
+### Database schema
+Flyway owns the schema (`src/main/resources/db/migration`). Hibernate only validates the
+entities against it (`ddl-auto=validate`), so any entity change needs a new migration file.
+
+## 📊 API Endpoints (main ones)
 
 ### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
+- `POST /api/auth/register`: sign up (CLIENT or WORKER)
+- `POST /api/auth/login`: email and password login (also used by the admin panel)
+- `POST /api/auth/send-otp`, `POST /api/auth/verify-otp`: phone login for existing accounts
 
 ### Jobs
-- `GET /api/jobs` - List all jobs
-- `POST /api/jobs` - Create new job
-- `PUT /api/jobs/{id}/accept` - Accept job (worker)
-- `PUT /api/jobs/{id}/start` - Start job
-- `PUT /api/jobs/{id}/complete` - Complete job
-- `GET /api/jobs/nearby` - Radius-based job search
+- `GET /api/jobs`: open jobs
+- `POST /api/jobs`: create a job (client)
+- `PUT /api/jobs/{id}/accept`: accept (verified worker)
+- `PUT /api/jobs/{id}/start`: start (assigned worker)
+- `GET /api/jobs/{id}/completion-code`: the completion code (that job's client only)
+- `PUT /api/jobs/{id}/complete`: complete, with body `{"otp": "<code>"}` (assigned worker)
+- `POST /api/jobs/{id}/rating`: rate a completed job
+- `GET /api/jobs/nearby?latitude=&longitude=&radiusKm=`: radius search
 
 ### Workers
-- `GET /api/workers/available` - Find available workers
-- `PUT /api/workers/availability` - Toggle availability
-- `PUT /api/workers/verification` - Upload documents
+- `GET /api/workers`, `GET /api/workers/available`: public worker lists (no contact or ID details)
+- `GET /api/workers/me`, `POST /api/workers`: own profile (Aadhaar and PAN are shown masked)
+- `PUT /api/workers/availability`: toggle availability
 
-### Wallet
-- `GET /api/wallet/balance` - Get wallet balance
-- `POST /api/wallet/add-money` - Add money to wallet
-- `POST /api/wallet/withdraw` - Withdraw money
+### Uploads
+- `POST /api/upload/document`, `/job-image`, `/job-proof`: JPG, PNG, WEBP or PDF, up to 10 MB, only for your own profile or job
 
-### Admin
-- `GET /api/admin/dashboard` - Platform statistics
-- `GET /api/admin/jobs/heatmap` - Job location heatmap
-- `GET /api/admin/workers/leaderboard` - Top workers
-- `POST /api/admin/users/{id}/ban` - Ban user
+### Payments and wallet
+- `POST /api/payments`, `PUT /api/payments/{id}/process`: create and settle (simulated) a payment
+- `GET /api/wallet/balance`, `POST /api/wallet/withdraw`
+- `POST /api/wallet/add-money`: disabled until a payment gateway is added
 
-## 🎨 UI Features
+### Admin (ADMIN role)
+- `GET /api/admin/dashboard`, `GET /api/admin/workers/pending`
+- `POST /api/admin/workers/{id}/approve`, `POST /api/admin/workers/{id}/reject`
+- `POST /api/admin/users/{id}/ban`, `POST /api/admin/users/{id}/unban`
+- `GET /api/admin/jobs/heatmap`, `GET /api/admin/workers/leaderboard`, `GET /api/admin/fraud/reports`
 
-### Modern Design
-- **Urban Company-inspired**: Clean, professional interface
-- **Responsive Layout**: Mobile-first design
-- **Status Badges**: Visual job progress indicators
-- **Notification Bell**: Real-time updates with unread count
+A Postman collection with the basics is in `postman/`.
 
-### Enhanced UX
-- **Tabbed Interfaces**: Organized content sections
-- **Loading States**: Smooth user feedback
-- **Error Handling**: Graceful error messages
-- **Form Validation**: Client-side validation
-
-## 🔒 Security Features
-
-### Authentication & Authorization
-- **JWT Tokens**: Secure session management
-- **Role-based Access**: CLIENT, WORKER, ADMIN roles
-- **Password Hashing**: BCrypt encryption
-- **CORS Configuration**: Cross-origin security
-
-### Data Protection
-- **Input Validation**: Server-side validation
-- **SQL Injection Prevention**: Parameterized queries
-- **XSS Protection**: Content Security Policy
-
-## 📈 Scalability Features
-
-### Performance
-- **Database Indexing**: Optimized queries
-- **Connection Pooling**: HikariCP configuration
-- **Caching Strategy**: Redis-ready architecture
-
-### Monitoring
-- **Health Checks**: Application monitoring
-- **Logging**: Comprehensive error tracking
-- **Metrics**: Performance analytics
+## 🔒 Security
+- **Passwords**: hashed with BCrypt. Login errors don't reveal whether an email is registered.
+- **Login tokens**: JWTs signed with a configurable secret (`JWT_SECRET`), with role-based access for CLIENT, WORKER and ADMIN.
+- **Ownership checks**: payments, uploads, schedules, ratings and completion codes are limited to the people on that job.
+- **Private data**: password hashes, Aadhaar and PAN numbers are never serialized from the database objects.
+- **CORS**: limited to the configured origins.
+- **H2 console**: available only in `dev`.
 
 ## 🚀 Deployment
-
-### Production Setup
-1. Configure production database
-2. Set environment variables
-3. Build frontend: `npm run build`
-4. Deploy Spring Boot JAR
-5. Configure reverse proxy (Nginx)
-
-### Docker Support
-```bash
-# Build and run with Docker Compose
-docker-compose up -d
-```
+1. Create a PostgreSQL database and set the variables above (`JWT_SECRET` is required).
+2. Build the backend: `mvn clean package`, then run `java -jar target/*.jar --spring.profiles.active=postgres`.
+3. Build both apps: `npm run build` in `frontend/` and `admin/`, then serve each `dist/` folder.
+4. Put a reverse proxy (e.g. Nginx) in front. It should forward `/api` and `/ws` (WebSocket) to the backend on port 8081.
 
 ## 📝 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
-
----
-
-**GigFinder** - Connecting skilled workers with clients across India 🇮🇳
+No license has been chosen yet.

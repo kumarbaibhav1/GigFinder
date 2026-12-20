@@ -20,6 +20,9 @@ export function useWebSocket(userId?: string) {
 
     const stompClient = new Client({
       webSocketFactory: () => new SockJS('/ws'),
+      // The server authenticates the STOMP CONNECT frame (browsers can't add headers to
+      // the SockJS handshake) and only allows subscribing to your own topic.
+      connectHeaders: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
       onConnect: () => {
         setConnected(true)
         

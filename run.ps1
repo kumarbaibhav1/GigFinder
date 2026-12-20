@@ -41,8 +41,10 @@ Write-Host "Backend on $BACKEND_PORT | Frontend on $FRONTEND_PORT | Admin on $AD
 
 $mvn = Ensure-Maven
 
-# Start backend (respect profile and port)
-Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command \"cd '$PSScriptRoot'; & '$mvn' -q -DskipTests -Dspring-boot.run.profiles=postgres -Dserver.port=$BACKEND_PORT spring-boot:run\"" | Out-Null
+# Start backend. Profile "dev" (in-memory H2) unless SPRING_PROFILES_ACTIVE says otherwise,
+# e.g. $env:SPRING_PROFILES_ACTIVE="postgres" (needs the DB_* variables, see README).
+$PROFILE = if ($env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE } else { "dev" }
+Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command \"cd '$PSScriptRoot'; & '$mvn' -q -DskipTests -Dspring-boot.run.profiles=$PROFILE -Dserver.port=$BACKEND_PORT spring-boot:run\"" | Out-Null
 
 Start-Sleep -Seconds 5
 

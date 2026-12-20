@@ -10,7 +10,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "http://localhost:8080/api/categories",
+          "raw": "http://localhost:8081/api/categories",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8080",
@@ -30,7 +30,7 @@
           "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test@example.com\",\n  \"phone\": \"9999999999\",\n  \"password\": \"pass123\",\n  \"role\": \"CLIENT\"\n}"
         },
         "url": {
-          "raw": "http://localhost:8080/api/auth/register",
+          "raw": "http://localhost:8081/api/auth/register",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8080",
@@ -62,7 +62,7 @@
           "raw": "{\n  \"email\": \"test@example.com\",\n  \"password\": \"pass123\"\n}"
         },
         "url": {
-          "raw": "http://localhost:8080/api/auth/login",
+          "raw": "http://localhost:8081/api/auth/login",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8080",
@@ -78,7 +78,7 @@
           {"key": "Authorization", "value": "Bearer {{token}}"}
         ],
         "url": {
-          "raw": "http://localhost:8080/api/notifications",
+          "raw": "http://localhost:8081/api/notifications",
           "protocol": "http",
           "host": ["localhost"],
           "port": "8080",

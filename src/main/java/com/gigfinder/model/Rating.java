@@ -8,7 +8,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@Entity @Table(name = "ratings")
+@Entity @Table(name = "ratings",
+        uniqueConstraints = @UniqueConstraint(name = "uq_ratings_job_reviewer", columnNames = {"job_id", "reviewer_id"}))
 public class Rating {
     
     @Id 

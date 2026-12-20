@@ -67,9 +67,23 @@ public class PaymentService {
     }
     
     public PaymentResponseDTO processPayment(Long paymentId) {
+        String username = SecurityUtil.getCurrentUsername();
+        User currentUser = userRepository.findByEmail(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new RuntimeException("Payment not found"));
-        
+
+        // Only the client who owes the payment may settle it. Answer "not found" to
+        // anyone else, so payment ids can't be probed.
+        if (!payment.getClient().getId().equals(currentUser.getId())) {
+            throw new RuntimeException("Payment not found");
+        }
+        // Settling twice (or reviving a failed/refunded payment) is not allowed.
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new PaymentStateException("Payment cannot be processed: it is " + payment.getStatus());
+        }
+
         // Simulate payment processing
         try {
             // In a real application, this would integrate with a payment gateway
@@ -125,6 +139,12 @@ public class PaymentService {
         return convertToPaymentResponseDTO(payment);
     }
     
+    public static class PaymentStateException extends RuntimeException {
+        public PaymentStateException(String message) {
+            super(message);
+        }
+    }
+
     private String generateTransactionId() {
         return "TXN_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
     }

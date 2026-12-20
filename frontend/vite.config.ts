@@ -12,6 +12,12 @@ export default defineConfig({
       '/api': {
         target: process.env.BACKEND_URL || 'http://localhost:8081',
         changeOrigin: true
+      },
+      // Real-time notifications (SockJS/STOMP)
+      '/ws': {
+        target: process.env.BACKEND_URL || 'http://localhost:8081',
+        changeOrigin: true,
+        ws: true
       }
     }
   },

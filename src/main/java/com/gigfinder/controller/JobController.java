@@ -77,19 +77,19 @@ public class JobController {
         }
     }
 
+    /** Body: {"otp": "<code the client sees in their app>"}. */
     @PutMapping("/{id}/complete")
-    public ResponseEntity<?> completeJob(@PathVariable Long id) {
-        return handleJobAction(id, jobService::completeJob, "completing");
+    public ResponseEntity<?> completeJob(@PathVariable Long id,
+                                         @RequestBody(required = false) Map<String, String> body) {
+        String code = body != null ? body.get("otp") : null;
+        return handleJobAction(id, jobId -> jobService.completeJob(jobId, code), "completing");
     }
 
-    @PostMapping("/{id}/complete/verify-otp")
-    public ResponseEntity<?> verifyCompletionOtp(@PathVariable Long id, @RequestBody Map<String, String> body) {
+    /** The handover code the client gives the worker. Only the job's client can read it. */
+    @GetMapping("/{id}/completion-code")
+    public ResponseEntity<?> getCompletionCode(@PathVariable Long id) {
         try {
-            String otp = body.get("otp");
-            String phone = body.get("phone");
-            boolean ok = jobService.verifyCompletionOtp(id, phone, otp);
-            if (!ok) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "Invalid OTP"));
-            return ResponseEntity.ok(Map.of("message", "OTP verified. You can mark job complete."));
+            return ResponseEntity.ok(Map.of("code", jobService.getCompletionCode(id)));
         } catch (Exception e) {
             return buildErrorResponse(e);
         }

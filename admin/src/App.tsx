@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, Link } from 'react-router-dom'
 import { useState, useEffect } from 'react'
+import axios from 'axios'
 import { ThemeProvider } from './lib/theme'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -13,7 +14,24 @@ function App() {
 
   useEffect(() => {
     const token = localStorage.getItem('adminToken')
+    if (token) axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
     setIsAuthenticated(!!token)
+
+    // An expired or revoked token makes every admin call fail: go back to the login page.
+    const id = axios.interceptors.response.use(
+      res => res,
+      err => {
+        const status = err?.response?.status
+        const url: string = err?.config?.url || ''
+        if ((status === 401 || status === 403) && url.startsWith('/api/admin')) {
+          localStorage.removeItem('adminToken')
+          delete axios.defaults.headers.common['Authorization']
+          setIsAuthenticated(false)
+        }
+        return Promise.reject(err)
+      }
+    )
+    return () => axios.interceptors.response.eject(id)
   }, [])
 
   if (!isAuthenticated) {

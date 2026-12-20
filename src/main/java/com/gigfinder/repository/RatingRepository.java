@@ -21,8 +21,11 @@ public interface RatingRepository extends JpaRepository<Rating, Long> {
     @Query("SELECT COUNT(r) FROM Rating r WHERE r.reviewee = :reviewee")
     Long getRatingCountByReviewee(@Param("reviewee") User reviewee);
     
-    @Query("SELECT COUNT(r) FROM Rating r WHERE r.job = :jobId AND r.reviewer = :reviewer")
-    boolean existsByJobAndReviewer(@Param("jobId") Long jobId, @Param("reviewer") User reviewer);
+    boolean existsByJobIdAndReviewerId(Long jobId, Long reviewerId);
+
+    /** Average score as a Double (what JPQL AVG returns); null when there are no ratings. */
+    @Query("SELECT AVG(r.score) FROM Rating r WHERE r.reviewee = :reviewee")
+    Double averageScoreFor(@Param("reviewee") User reviewee);
     
     @Query("SELECT AVG(r.score) FROM Rating r")
     BigDecimal getAverageRating();

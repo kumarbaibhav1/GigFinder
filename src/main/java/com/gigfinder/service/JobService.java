@@ -7,12 +7,14 @@ import com.gigfinder.dto.RatingResponseDTO;
 import com.gigfinder.dto.ReportDTO;
 import com.gigfinder.model.*;
 import com.gigfinder.model.enums.JobStatus;
+import com.gigfinder.model.enums.Role;
 import com.gigfinder.model.enums.AssignmentStatus;
 import com.gigfinder.repository.*;
 import com.gigfinder.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -44,8 +46,10 @@ public class JobService {
     private final RatingRepository ratingRepository;
     private final ReportRepository reportRepository;
     private final NotificationRepository notificationRepository;
-    private final OtpService otpService;
+    private final JobCompletionCodeService completionCodeService;
+    private final RatingService ratingService;
 
+    @Transactional
     public JobResponseDTO createJob(JobRequestDTO request) {
 
         // 1️⃣ Get current user
@@ -119,10 +123,32 @@ public class JobService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Open jobs are public, like the open-jobs list. Once a job is taken, its details
+     * (address, description) are visible only to its client, its worker and admins;
+     * anyone else is told it doesn't exist.
+     */
     public JobResponseDTO getJobById(Long id) {
         Job job = jobRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Job not found"));
+        if (job.getStatus() != JobStatus.OPEN && !canSeeJob(job)) {
+            throw new RuntimeException("Job not found");
+        }
         return convertToResponseDTO(job);
+    }
+
+    private boolean canSeeJob(Job job) {
+        String username = SecurityUtil.getCurrentUsername();
+        if (username == null) {
+            return false;
+        }
+        User user = userRepository.findByEmail(username).orElse(null);
+        if (user == null) {
+            return false;
+        }
+        boolean isClient = job.getClient() != null && job.getClient().getUser().getId().equals(user.getId());
+        boolean isWorker = job.getWorker() != null && job.getWorker().getId().equals(user.getId());
+        return isClient || isWorker || user.getRole() == Role.ADMIN;
     }
 
     public List<JobResponseDTO> getMyJobs() {
@@ -134,12 +160,17 @@ public class JobService {
         User user = userRepository.findByEmail(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        return jobRepository.findByClientUser(user)
+        // Clients see the jobs they posted; workers see the jobs they accepted.
+        List<Job> jobs = user.getRole() == Role.WORKER
+                ? jobRepository.findByWorkerOrderByCreatedAtDesc(user)
+                : jobRepository.findByClientUser(user);
+        return jobs
                 .stream()
                 .map(this::convertToResponseDTO)
                 .collect(Collectors.toList());
     }
     
+    @Transactional
     public JobResponseDTO acceptJob(Long jobId) {
         // 1️⃣ Get the username (email) of the logged in user
         String username = SecurityUtil.getCurrentUsername();
@@ -158,8 +189,8 @@ public class JobService {
             throw new RuntimeException("Worker not verified yet");
         }
 
-        // 3️⃣ Find the job and validate it can be accepted
-        Job job = jobRepository.findById(jobId)
+        // 3️⃣ Find the job (locked until this transaction ends) and validate it can be accepted
+        Job job = jobRepository.findByIdForUpdate(jobId)
                 .orElseThrow(() -> new RuntimeException("Job not found"));
 
         if (job.getStatus() != JobStatus.OPEN) {
@@ -223,7 +254,12 @@ public class JobService {
         return convertToResponseDTO(job);
     }
     
-    public JobResponseDTO completeJob(Long jobId) {
+    /**
+     * Completes a started job. The assigned worker must supply the handover code that
+     * the client sees in their dashboard (see {@link #getCompletionCode}).
+     */
+    @Transactional
+    public JobResponseDTO completeJob(Long jobId, String completionCode) {
         // 1️⃣ Get the username (email) of the logged in user
         String username = SecurityUtil.getCurrentUsername();
         if (username == null) {
@@ -241,8 +277,9 @@ public class JobService {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new RuntimeException("Job not found"));
 
-        if (job.getStatus() != JobStatus.ASSIGNED) {
-            throw new RuntimeException("Job cannot be completed - not in ASSIGNED status");
+        // Jobs are started (IN_PROGRESS) before they can be completed.
+        if (job.getStatus() != JobStatus.IN_PROGRESS) {
+            throw new RuntimeException("Job cannot be completed - it has not been started");
         }
 
         // 4️⃣ Check if this worker is actually assigned to this job
@@ -252,6 +289,12 @@ public class JobService {
         if (!assignment.getWorker().getId().equals(workerProfile.getId())) {
             throw new RuntimeException("Not authorized to complete this job");
         }
+
+        // The client's code shows they agree the work is done.
+        if (!completionCodeService.verify(jobId, completionCode)) {
+            throw new RuntimeException("Invalid completion code - ask the customer for the code shown in their app");
+        }
+        completionCodeService.clear(jobId);
 
         // 5️⃣ Update job assignment status
         assignment.setStatus(AssignmentStatus.COMPLETED);
@@ -280,14 +323,27 @@ public class JobService {
         return convertToResponseDTO(job);
     }
 
-    public boolean verifyCompletionOtp(Long jobId, String phone, String otp) {
-        Job job = jobRepository.findById(jobId).orElseThrow(() -> new RuntimeException("Job not found"));
-        if (job.getStatus() != JobStatus.ASSIGNED && job.getStatus() != JobStatus.IN_PROGRESS) {
-            throw new RuntimeException("Job cannot be completed - invalid status");
+    /** The completion code for a started job. Only the job's client may read it. */
+    public String getCompletionCode(Long jobId) {
+        String username = SecurityUtil.getCurrentUsername();
+        if (username == null) {
+            throw new RuntimeException("Unauthorized");
         }
-        return otpService.verifyOtp(phone, otp);
+        User user = userRepository.findByEmail(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new RuntimeException("Job not found"));
+
+        if (!job.getClient().getUser().getId().equals(user.getId())) {
+            throw new RuntimeException("Not authorized to view this job's completion code");
+        }
+        if (job.getStatus() != JobStatus.IN_PROGRESS) {
+            throw new RuntimeException("Completion code cannot be shown - job is not in progress");
+        }
+        return completionCodeService.getOrCreate(jobId);
     }
 
+    @Transactional
     public JobResponseDTO startJob(Long jobId) {
         // 1️⃣ Get the username (email) of the logged in user
         String username = SecurityUtil.getCurrentUsername();
@@ -394,55 +450,14 @@ public class JobService {
     }
     
     public String rateJob(Long jobId, RatingDTO ratingDTO) {
-        // 1️⃣ Get the username (email) of the logged in user
         String username = SecurityUtil.getCurrentUsername();
         if (username == null) {
             throw new RuntimeException("Unauthorized");
         }
-
-        // 2️⃣ Find the User and ClientProfile for this user
         User user = userRepository.findByEmail(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        ClientProfile clientProfile = clientProfileRepository.findByUser(user)
-                .orElseThrow(() -> new RuntimeException("Client profile not found"));
-
-        // 3️⃣ Find the job and validate it can be rated
-        Job job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new RuntimeException("Job not found"));
-
-        if (job.getStatus() != JobStatus.COMPLETED) {
-            throw new RuntimeException("Job cannot be rated - not completed yet");
-        }
-
-        if (!job.getClient().getId().equals(clientProfile.getId())) {
-            throw new RuntimeException("Not authorized to rate this job");
-        }
-
-        // 4️⃣ Get the worker who completed the job
-        JobAssignment assignment = jobAssignmentRepository.findByJob(job)
-                .orElseThrow(() -> new RuntimeException("Job assignment not found"));
-
-        WorkerProfile worker = assignment.getWorker();
-
-        // 5️⃣ Create and save the rating
-        Rating rating = Rating.builder()
-                .job(job)
-                .reviewer(user)  // The client who is rating
-                .reviewee(worker.getUser())  // The worker being rated
-                .score(ratingDTO.getRating())
-                .comment(ratingDTO.getComment())
-                .createdAt(LocalDateTime.now())
-                .build();
-
-        // Save rating
-        ratingRepository.save(rating);
-
-        // 6️⃣ Update worker's average rating
-        BigDecimal newAverage = calculateNewAverage(worker, ratingDTO.getRating());
-        worker.setRatingAvg(newAverage);
-        workerProfileRepository.save(worker);
-
+        ratingService.rate(jobId, user, ratingDTO.getRating(), ratingDTO.getComment());
         return "Rating submitted successfully";
     }
     
@@ -642,24 +657,6 @@ public class JobService {
         );
     }
     
-    private BigDecimal calculateNewAverage(WorkerProfile worker, Integer newRating) {
-        // Get current average and count
-        BigDecimal currentAvg = ratingRepository.getAverageRatingByReviewee(worker.getUser());
-        Long currentCount = ratingRepository.getRatingCountByReviewee(worker.getUser());
-        
-        if (currentAvg == null) {
-            // First rating
-            return BigDecimal.valueOf(newRating);
-        }
-        
-        // Calculate new average: (current_avg * current_count + new_rating) / (current_count + 1)
-        BigDecimal totalSum = currentAvg.multiply(BigDecimal.valueOf(currentCount))
-                .add(BigDecimal.valueOf(newRating));
-        BigDecimal newCount = BigDecimal.valueOf(currentCount + 1);
-        
-        return totalSum.divide(newCount, 2, BigDecimal.ROUND_HALF_UP);
-    }
-    
     private RatingResponseDTO convertToRatingResponseDTO(Rating rating) {
         return RatingResponseDTO.builder()
                 .id(rating.getId())
@@ -677,7 +674,7 @@ public class JobService {
                 .id(job.getId())
                 .title(job.getTitle())
                 .description(job.getDescription())
-                .categoryName(job.getCategory().getName())
+                .categoryName(job.getCategory() != null ? job.getCategory().getName() : null)
                 .subCategoryName(job.getSubCategory() != null ? job.getSubCategory().getName() : null)
                 .budget(job.getBudget())
                 .address(job.getAddress())

@@ -2,6 +2,7 @@ package com.gigfinder.util;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
@@ -14,8 +15,16 @@ import java.util.Map;
 @Component
 public class JwtUtil {
 
-    private final String secret = "YourSecretKey123456789012345678901234567890123456789012345678901234567890";
-    private final SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    private final SecretKey key;
+
+    /** The key comes from app.jwt.secret (JWT_SECRET); it is never hardcoded. */
+    public JwtUtil(@Value("${app.jwt.secret:}") String secret) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "JWT secret missing or too short: set JWT_SECRET to at least 32 characters");
+        }
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
 
     // Generate a JWT token
     public String generateToken(String email, String role) {
