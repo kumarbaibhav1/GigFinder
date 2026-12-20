@@ -59,6 +59,9 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             String email = jwtUtil.extractUsername(token);
             User user = userRepository.findByEmail(email)
                     .orElseThrow(() -> new MessageDeliveryException("Unknown user"));
+            if (Boolean.TRUE.equals(user.getBanned())) {
+                throw new MessageDeliveryException("Account suspended");
+            }
             // The principal's name is the user id, which is what topic names use.
             return new UsernamePasswordAuthenticationToken(String.valueOf(user.getId()), null, List.of());
         } catch (JwtException | IllegalArgumentException e) {

@@ -81,10 +81,11 @@ public class SecurityConfig {
                           .requestMatchers(HttpMethod.GET, "/api/addresses/**").authenticated()
                           .requestMatchers(HttpMethod.DELETE, "/api/addresses/**").authenticated()
                           // Service package endpoints
-                          .requestMatchers(HttpMethod.POST, "/api/service-packages").authenticated()
-                          .requestMatchers(HttpMethod.PUT, "/api/service-packages/**").authenticated()
+                          // The package catalogue is read by everyone signed in, managed by admins.
+                          .requestMatchers(HttpMethod.POST, "/api/service-packages").hasRole("ADMIN")
+                          .requestMatchers(HttpMethod.PUT, "/api/service-packages/**").hasRole("ADMIN")
+                          .requestMatchers(HttpMethod.DELETE, "/api/service-packages/**").hasRole("ADMIN")
                           .requestMatchers(HttpMethod.GET, "/api/service-packages/**").authenticated()
-                          .requestMatchers(HttpMethod.DELETE, "/api/service-packages/**").authenticated()
                           // Worker endpoints
                           .requestMatchers(HttpMethod.GET, "/api/workers").permitAll()
                           .requestMatchers(HttpMethod.GET, "/api/workers/me").authenticated()

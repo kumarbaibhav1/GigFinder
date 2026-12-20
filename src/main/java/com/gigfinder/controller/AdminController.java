@@ -5,6 +5,7 @@ import com.gigfinder.model.Category;
 import com.gigfinder.model.WorkerProfile;
 import com.gigfinder.model.Document;
 import com.gigfinder.model.enums.VerificationStatus;
+import com.gigfinder.model.enums.Role;
 import com.gigfinder.repository.JobRepository;
 import com.gigfinder.repository.UserRepository;
 import com.gigfinder.repository.WorkerProfileRepository;
@@ -61,8 +62,9 @@ public class AdminController {
             // User statistics
             stats.put("totalUsers", userRepository.count());
             stats.put("totalWorkers", workerProfileRepository.count());
+            // Approving a worker sets VERIFIED (see approveWorker), which is what acceptJob checks.
             stats.put("verifiedWorkers", workerProfileRepository.findByVerificationStatus(
-                    VerificationStatus.APPROVED).size());
+                    VerificationStatus.VERIFIED).size());
 
             // Popular categories
             stats.put("mostPopularCategory", jobRepository.findMostPopularCategory());
@@ -208,6 +210,10 @@ public class AdminController {
         try {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new RuntimeException("User not found"));
+            // Banning an admin (including yourself) could lock everyone out of the panel.
+            if (user.getRole() == Role.ADMIN) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Admin accounts cannot be banned"));
+            }
             user.setBanned(true);
             userRepository.save(user);
 
@@ -258,8 +264,11 @@ public class AdminController {
     @GetMapping("/workers/pending")
     public ResponseEntity<List<Map<String, Object>>> getPendingWorkers() {
         try {
+            // Every "waiting for review" status. Sign-up and document resubmission set plain
+            // PENDING, so leaving it out hid those workers from admins for good.
             List<WorkerProfile> pendingWorkers = workerProfileRepository.findByVerificationStatusIn(
-                    List.of(VerificationStatus.PENDING_BASIC, VerificationStatus.PENDING_FULL));
+                    List.of(VerificationStatus.PENDING, VerificationStatus.PENDING_BASIC,
+                            VerificationStatus.PENDING_FULL));
 
             List<Map<String, Object>> result = pendingWorkers.stream()
                     .map(worker -> {

@@ -22,9 +22,13 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException(email));
 
+        // A banned user is a locked account: JwtAuthenticationFilter rejects locked accounts,
+        // so a ban takes effect on the next request, not when the token expires.
+        boolean notBanned = !Boolean.TRUE.equals(user.getBanned());
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
-                user.getPasswordHash(),
+                user.getPasswordHash() != null ? user.getPasswordHash() : "",
+                true, true, true, notBanned,
                 Collections.singleton(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
     }

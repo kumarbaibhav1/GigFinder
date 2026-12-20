@@ -88,6 +88,8 @@ server (an embedded binary, no Docker needed) and checks the entities against th
 
 ### Admin panel
 - Platform statistics, pending worker verifications, user ban/unban, job reassignment, fraud reports and category management.
+- Bans take effect immediately: the user is signed out on their next request and can't log in again. Admin accounts can't be banned.
+- Only admins can create, edit or remove service packages; signed-in users can browse them.
 - The job location heatmap and worker leaderboard are API-only for now (no admin screen yet).
 
 ### Planned

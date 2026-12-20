@@ -153,6 +153,11 @@ public class AuthController {
                         .body(Map.of("error","Authentication failed","message","Invalid email or password"));
             }
 
+            if (Boolean.TRUE.equals(user.getBanned())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error","Authentication failed","message","This account has been suspended"));
+            }
+
             String token = jwtUtil.generateToken(user.getEmail(), user.getRole().name());
 
             return ResponseEntity.ok(
@@ -235,6 +240,7 @@ public class AuthController {
     private Optional<User> findOtpLoginUser(String phoneNumber) {
         return userRepository.findByPhone(phoneNumber)
                 .filter(u -> OTP_LOGIN_ROLES.contains(u.getRole()))
+                .filter(u -> !Boolean.TRUE.equals(u.getBanned()))
                 .filter(u -> u.getEmail() != null && !u.getEmail().isBlank());
     }
 
