@@ -11,6 +11,7 @@ import {
   RefreshCw
 } from 'lucide-react'
 import axios from 'axios'
+import { useI18n } from '../../lib/i18n'
 import JobCard from '../../components/JobCard'
 import WorkerProfilePanel from '../../components/WorkerProfilePanel'
 import { useAuth } from '../../lib/auth'
@@ -31,6 +32,7 @@ type Job = {
 }
 
 export default function WorkerDashboard() {
+  const { t } = useI18n()
   const [jobs, setJobs] = useState<Job[]>([])
   const [filteredJobs, setFilteredJobs] = useState<Job[]>([])
   const [myJobs, setMyJobs] = useState<Job[]>([])
@@ -146,8 +148,8 @@ export default function WorkerDashboard() {
           className="flex items-center justify-between mb-8"
         >
           <div>
-            <h1 className="text-3xl font-bold gradient-text mb-2">Worker Dashboard</h1>
-            <p className="text-muted-foreground">Find gigs and manage your work</p>
+            <h1 className="text-3xl font-bold gradient-text mb-2">{t('worker.title')}</h1>
+            <p className="text-muted-foreground">{t('worker.subtitle')}</p>
           </div>
           <Button
             variant="outline"
@@ -156,7 +158,7 @@ export default function WorkerDashboard() {
             className="flex items-center gap-2"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('common.refresh')}
           </Button>
         </motion.div>
 
@@ -173,7 +175,7 @@ export default function WorkerDashboard() {
                 <Briefcase className="w-6 h-6 text-white" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Available Jobs</p>
+                <p className="text-sm text-muted-foreground">{t('worker.available')}</p>
                 <p className="text-2xl font-bold">{filteredJobs.length}</p>
               </div>
             </div>
@@ -185,7 +187,7 @@ export default function WorkerDashboard() {
                 <CheckCircle className="w-6 h-6 text-white" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">My Jobs</p>
+                <p className="text-sm text-muted-foreground">{t('worker.myJobs')}</p>
                 <p className="text-2xl font-bold">{myJobs.length}</p>
               </div>
             </div>
@@ -197,7 +199,7 @@ export default function WorkerDashboard() {
                 <DollarSign className="w-6 h-6 text-white" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Total Earnings</p>
+                <p className="text-sm text-muted-foreground">{t('worker.earnings')}</p>
                 <p className="text-2xl font-bold">₹{myJobs.reduce((sum, job) => sum + (job.budget || 0), 0).toLocaleString()}</p>
               </div>
             </div>
@@ -223,7 +225,7 @@ export default function WorkerDashboard() {
               >
                 <div className="flex items-center justify-center gap-2">
                   <Briefcase className="w-4 h-4" />
-                  Available Jobs ({filteredJobs.length})
+                  {t('worker.available')} ({filteredJobs.length})
                 </div>
               </button>
               <button
@@ -236,7 +238,7 @@ export default function WorkerDashboard() {
               >
                 <div className="flex items-center justify-center gap-2">
                   <CheckCircle className="w-4 h-4" />
-                  My Jobs ({myJobs.length})
+                  {t('worker.myJobs')} ({myJobs.length})
                 </div>
               </button>
               <button
@@ -249,7 +251,7 @@ export default function WorkerDashboard() {
               >
                 <div className="flex items-center justify-center gap-2">
                   <MapPin className="w-4 h-4" />
-                  Profile & Verification
+                  {t('worker.profileTab')}
                 </div>
               </button>
             </div>
@@ -270,7 +272,7 @@ export default function WorkerDashboard() {
               {loading ? (
                 <div className="text-center py-12">
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-                  <p className="text-muted-foreground">Loading available jobs...</p>
+                  <p className="text-muted-foreground">{t('worker.loading')}</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -291,8 +293,8 @@ export default function WorkerDashboard() {
                       className="col-span-full text-center py-12"
                     >
                       <div className="text-6xl mb-4">🔍</div>
-                      <h3 className="text-xl font-semibold mb-2">No jobs match your filters</h3>
-                      <p className="text-muted-foreground mb-4">Try adjusting your search criteria</p>
+                      <h3 className="text-xl font-semibold mb-2">{t('worker.noMatch')}</h3>
+                      <p className="text-muted-foreground mb-4">{t('worker.noMatchHint')}</p>
                       <Button variant="outline" onClick={() => setFilteredJobs(jobs)}>
                         Show All Jobs
                       </Button>
@@ -341,8 +343,8 @@ export default function WorkerDashboard() {
                     className="col-span-full text-center py-12"
                   >
                     <div className="text-6xl mb-4">📋</div>
-                    <h3 className="text-xl font-semibold mb-2">You haven't accepted any jobs yet</h3>
-                    <p className="text-muted-foreground mb-4">Browse available gigs to get started</p>
+                    <h3 className="text-xl font-semibold mb-2">{t('worker.noJobs')}</h3>
+                    <p className="text-muted-foreground mb-4">{t('worker.noJobsHint')}</p>
                     <Button 
                       variant="gradient" 
                       onClick={() => setActiveTab('available')}

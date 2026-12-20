@@ -62,6 +62,8 @@ public class SecurityConfig {
               // (WebSocketAuthInterceptor), since browsers can't add headers to the handshake.
               .requestMatchers("/ws/**").permitAll()
               .requestMatchers("/api/auth/**","/api/categories/**").permitAll()
+              // The Contact page works without signing in (rate-limited per address)
+              .requestMatchers(HttpMethod.POST, "/api/contact").permitAll()
               // Spring uses the first matching rule, so these must come before the
               // permitAll for GET /api/jobs/** below.
               .requestMatchers(HttpMethod.GET, "/api/jobs/me").authenticated()

@@ -1,6 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../lib/auth'
-import { motion } from 'framer-motion'
+import { Link, Navigate } from 'react-router-dom'
+import { useState } from 'react'
 import {
   Plug,
   Droplets,
@@ -14,183 +13,123 @@ import {
   Car,
   Boxes,
   ArrowRight,
-  MapPin
+  type LucideIcon,
 } from 'lucide-react'
+import { useAuth } from '../lib/auth'
+import { useI18n } from '../lib/i18n'
+import { dashboardPath } from '../lib/dashboard'
+import type { MessageKey } from '../lib/messages'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
-import { Input } from '../components/ui/Input'
-import { useState } from 'react'
 
-const categories = [
-  { name: 'Electrical & Electronics', icon: Plug, description: 'Wiring, fan, TV, fridge repairs', color: 'from-yellow-500 to-amber-600' },
-  { name: 'Plumbing & Water', icon: Droplets, description: 'Taps, leaks, tank cleaning', color: 'from-blue-500 to-cyan-600' },
-  { name: 'Carpentry & Furniture', icon: Hammer, description: 'Repairs, assembly, custom work', color: 'from-amber-600 to-orange-600' },
-  { name: 'Construction & Civil Work', icon: Building2, description: 'Mason, tiles, roofing', color: 'from-slate-600 to-slate-800' },
-  { name: 'Home Cleaning & Pest Control', icon: Bug, description: 'Deep clean, pest control', color: 'from-rose-500 to-pink-600' },
-  { name: 'Gardening & Outdoor', icon: Leaf, description: 'Lawn, plants, landscaping', color: 'from-green-500 to-emerald-600' },
-  { name: 'Painting & Interior Decor', icon: Paintbrush, description: 'Interior, exterior, POP', color: 'from-purple-500 to-fuchsia-600' },
-  { name: 'Home Appliances Installation', icon: Tv2, description: 'AC, TV, RO, inverter', color: 'from-indigo-500 to-blue-600' },
-  { name: 'Household Help', icon: Home, description: 'Maid, cook, caregiver', color: 'from-teal-500 to-emerald-600' },
-  { name: 'Vehicles (Optional Expansion)', icon: Car, description: 'Mechanic, driver, detailing', color: 'from-sky-500 to-blue-600' },
-  { name: 'Miscellaneous Household Services', icon: Boxes, description: 'Odd jobs, shifting', color: 'from-stone-500 to-zinc-600' }
+const categories: { key: MessageKey; description: MessageKey; icon: LucideIcon; color: string }[] = [
+  { key: 'cat.electrical', description: 'cat.electrical.desc', icon: Plug, color: 'from-yellow-500 to-amber-600' },
+  { key: 'cat.plumbing', description: 'cat.plumbing.desc', icon: Droplets, color: 'from-blue-500 to-cyan-600' },
+  { key: 'cat.carpentry', description: 'cat.carpentry.desc', icon: Hammer, color: 'from-amber-600 to-orange-600' },
+  { key: 'cat.construction', description: 'cat.construction.desc', icon: Building2, color: 'from-slate-600 to-slate-800' },
+  { key: 'cat.cleaning', description: 'cat.cleaning.desc', icon: Bug, color: 'from-rose-500 to-pink-600' },
+  { key: 'cat.gardening', description: 'cat.gardening.desc', icon: Leaf, color: 'from-green-500 to-emerald-600' },
+  { key: 'cat.painting', description: 'cat.painting.desc', icon: Paintbrush, color: 'from-purple-500 to-fuchsia-600' },
+  { key: 'cat.appliances', description: 'cat.appliances.desc', icon: Tv2, color: 'from-indigo-500 to-blue-600' },
+  { key: 'cat.household', description: 'cat.household.desc', icon: Home, color: 'from-teal-500 to-emerald-600' },
+  { key: 'cat.vehicles', description: 'cat.vehicles.desc', icon: Car, color: 'from-sky-500 to-blue-600' },
+  { key: 'cat.misc', description: 'cat.misc.desc', icon: Boxes, color: 'from-stone-500 to-zinc-600' },
 ]
+
+const steps: Record<'customer' | 'worker', MessageKey[]> = {
+  customer: ['landing.customer.step1', 'landing.customer.step2', 'landing.customer.step3'],
+  worker: ['landing.worker.step1', 'landing.worker.step2', 'landing.worker.step3'],
+}
 
 export default function Landing() {
   const { user, token } = useAuth()
-  const navigate = useNavigate()
+  const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<'customer' | 'worker'>('customer')
-  const [phone, setPhone] = useState('')
-  const [locationFile, setLocationFile] = useState<File | null>(null)
-  const [workerForm, setWorkerForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    skills: '',
-    experience: '',
-    serviceLocation: '',
-    idProofFile: null as File | null
-  })
 
-  const handleWorkerInput = (key: string, value: string | File | null) => {
-    setWorkerForm(prev => ({ ...prev, [key]: value }))
-  }
-
-  // If already logged in, redirect to respective dashboards
-  if (token && user?.role === 'CLIENT') {
-    navigate('/client')
-  } else if (token && user?.role === 'WORKER') {
-    navigate('/worker')
-  } else if (token && user?.role === 'ADMIN') {
-    navigate('/admin')
-  }
+  // Signed-in visitors go straight to their dashboard.
+  if (token && user) return <Navigate to={dashboardPath(user.role)} replace />
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
-      {/* Two-column Landing */}
       <section className="relative overflow-hidden py-10">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-secondary/5"></div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Left: Categories */}
-            <div>
-              <h2 className="text-3xl md:text-4xl font-bold mb-4">Find services by category</h2>
-              <p className="text-muted-foreground mb-6">Browse popular household and professional services</p>
+            {/* Left: how it works and how to start */}
+            <div className="md:order-2">
+              <h1 className="text-3xl md:text-4xl font-bold mb-3">{t('landing.title')}</h1>
+              <p className="text-muted-foreground mb-6">{t('landing.subtitle')}</p>
+              <div className="flex flex-wrap gap-2 mb-6">
+                <Button variant={activeTab === 'customer' ? 'gradient' : 'outline'} onClick={() => setActiveTab('customer')}>
+                  {t('landing.tab.customer')}
+                </Button>
+                <Button variant={activeTab === 'worker' ? 'gradient' : 'outline'} onClick={() => setActiveTab('worker')}>
+                  {t('landing.tab.worker')}
+                </Button>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t(activeTab === 'customer' ? 'landing.customer.title' : 'landing.worker.title')}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  <ol className="space-y-3">
+                    {steps[activeTab].map((step, i) => (
+                      <li key={step} className="flex gap-3">
+                        <span className="w-6 h-6 shrink-0 rounded-full bg-primary/15 text-primary text-sm font-medium flex items-center justify-center">
+                          {i + 1}
+                        </span>
+                        <span className="text-sm">{t(step)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Button variant="gradient" className="flex-1" asChild>
+                      <Link to={activeTab === 'customer' ? '/register' : '/register?role=WORKER'}>
+                        {t(activeTab === 'customer' ? 'landing.registerCustomer' : 'landing.registerWorker')}
+                        <ArrowRight className="w-4 h-4 ml-2" />
+                      </Link>
+                    </Button>
+                    <Button variant="outline" className="flex-1" asChild>
+                      <Link to="/login">{t('nav.login')}</Link>
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t('landing.otpHint')}</p>
+                </CardContent>
+              </Card>
+
+              <Link to="/services" className="inline-flex items-center gap-1 mt-4 text-sm text-primary hover:underline">
+                {t('landing.browseWorkers')}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            {/* Right: categories */}
+            <div className="md:order-1">
+              <h2 className="text-2xl md:text-3xl font-bold mb-2">{t('landing.categoriesTitle')}</h2>
+              <p className="text-muted-foreground mb-6">{t('landing.categoriesSubtitle')}</p>
               <div className="grid grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
-                {categories.map((c, idx) => {
+                {categories.map(c => {
                   const Icon = c.icon
                   return (
-                    <Card key={c.name} className="group hover:shadow-md transition-all">
+                    <Card key={c.key} className="group hover:shadow-md transition-all">
                       <CardHeader className="pb-2">
                         <div className={`w-12 h-12 rounded-md bg-gradient-to-r ${c.color} flex items-center justify-center text-white`}>
                           <Icon className="w-6 h-6" />
                         </div>
-                        <CardTitle className="mt-2 text-base">{c.name}</CardTitle>
+                        <CardTitle className="mt-2 text-base">{t(c.key)}</CardTitle>
                       </CardHeader>
                       <CardContent className="pt-0">
-                        <CardDescription className="text-sm">{c.description}</CardDescription>
+                        <CardDescription className="text-sm">{t(c.description)}</CardDescription>
                       </CardContent>
                     </Card>
                   )
                 })}
               </div>
             </div>
-
-            {/* Right: Auth Panels */}
-            <div>
-              <h2 className="text-3xl md:text-4xl font-bold mb-4">Get started</h2>
-              <div className="flex gap-2 mb-6">
-                <Button variant={activeTab === 'customer' ? 'gradient' : 'outline'} onClick={() => setActiveTab('customer')}>Customer Login</Button>
-                <Button variant={activeTab === 'worker' ? 'gradient' : 'outline'} onClick={() => setActiveTab('worker')}>Worker Login</Button>
-              </div>
-
-              {activeTab === 'customer' ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Login as Customer</CardTitle>
-                    <CardDescription>Use Gmail/Phone and share your location</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <Button variant="outline" className="w-full">Continue with Gmail</Button>
-                    <div className="grid grid-cols-1 gap-3">
-                      <div>
-                        <label className="text-sm mb-1 block">Phone number</label>
-                        <Input placeholder="Enter phone number" value={phone} onChange={e => setPhone(e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Upload location (file)</label>
-                        <Input type="file" onChange={e => setLocationFile(e.target.files?.[0] ?? null)} />
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button className="flex-1">Login</Button>
-                      <Button variant="outline" className="flex-1" asChild>
-                        <Link to="/pages/auth/Login">Advanced login</Link>
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Not registered? <Link to="/register" className="underline">Create an account</Link>
-                    </p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Login as Worker</CardTitle>
-                    <CardDescription>Enter your details to access your dashboard</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-sm mb-1 block">Name</label>
-                        <Input placeholder="Full name" value={workerForm.name} onChange={e => handleWorkerInput('name', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Phone</label>
-                        <Input placeholder="Phone number" value={workerForm.phone} onChange={e => handleWorkerInput('phone', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Email</label>
-                        <Input placeholder="Email address" value={workerForm.email} onChange={e => handleWorkerInput('email', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Skills</label>
-                        <Input placeholder="e.g. Plumbing, Electrical" value={workerForm.skills} onChange={e => handleWorkerInput('skills', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Experience (years)</label>
-                        <Input placeholder="e.g. 3" value={workerForm.experience} onChange={e => handleWorkerInput('experience', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="text-sm mb-1 block">Serviceable location</label>
-                        <Input placeholder="City/Area" value={workerForm.serviceLocation} onChange={e => handleWorkerInput('serviceLocation', e.target.value)} />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="text-sm mb-1 block">ID proof (photo holding ID)</label>
-                        <Input type="file" onChange={e => handleWorkerInput('idProofFile', e.target.files?.[0] ?? null)} />
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button className="flex-1">Login</Button>
-                      <Button variant="outline" className="flex-1" asChild>
-                        <Link to="/pages/auth/Login">Advanced login</Link>
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Not registered? <Link to="/register" className="underline">Register now</Link>
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
           </div>
         </div>
       </section>
-
-      {/* (Optional) additional sections can follow below */}
-
-      
     </div>
   )
 }
-
-

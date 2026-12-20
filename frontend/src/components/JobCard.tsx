@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/Card'
 import { Button } from './ui/Button'
-import { MapPin, DollarSign, Clock, CheckCircle, Navigation, KeyRound } from 'lucide-react'
+import { MapPin, IndianRupee, Clock, CheckCircle, Navigation, KeyRound } from 'lucide-react'
 import axios from 'axios'
 import ReportButton from './ReportModal'
+import { useI18n } from '../lib/i18n'
 
 export default function JobCard({ job, onUpdate, showActions = true }: { job: any; onUpdate?: () => void; showActions?: boolean }) {
+  const { t } = useI18n()
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [proofFile, setProofFile] = useState<File | null>(null)
   const [otp, setOtp] = useState('')
@@ -46,7 +48,7 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
       setOtp('')
       onUpdate && onUpdate()
     } catch (e: any) {
-      setCompleteError(e?.response?.data?.error || 'Could not complete the job.')
+      setCompleteError(e?.response?.data?.error || t('job.completeFailed'))
     } finally {
       setCompleting(false)
     }
@@ -59,11 +61,11 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
           <span className="flex items-center gap-2">
             {job.title}
             {job.urgent && job.status === 'OPEN' && (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-500">Urgent</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-500">{t('job.urgent')}</span>
             )}
           </span>
           {job.budget && (
-            <span className="text-sm flex items-center gap-1"><DollarSign className="w-4 h-4" />{job.budget}</span>
+            <span className="text-sm flex items-center gap-1"><IndianRupee className="w-4 h-4" />{job.budget}</span>
           )}
         </CardTitle>
       </CardHeader>
@@ -75,12 +77,12 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
         </div>
         {showActions && (
           <div className="flex flex-wrap gap-2">
-            {job.status === 'OPEN' && (<Button variant="gradient" onClick={acceptJob}>Accept</Button>)}
-            {job.status === 'ASSIGNED' && (<Button variant="outline" onClick={onTheWay}><Navigation className="w-4 h-4 mr-1" />On the way</Button>)}
-            {job.status === 'ASSIGNED' && (<Button variant="gradient" onClick={startJob}>Start</Button>)}
+            {job.status === 'OPEN' && (<Button variant="gradient" onClick={acceptJob}>{t('job.accept')}</Button>)}
+            {job.status === 'ASSIGNED' && (<Button variant="outline" onClick={onTheWay}><Navigation className="w-4 h-4 mr-1" />{t('job.onTheWay')}</Button>)}
+            {job.status === 'ASSIGNED' && (<Button variant="gradient" onClick={startJob}>{t('job.start')}</Button>)}
             {job.status === 'IN_PROGRESS' && (
               <>
-                <Button variant="gradient" onClick={openComplete}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
+                <Button variant="gradient" onClick={openComplete}><CheckCircle className="w-4 h-4 mr-1" />{t('job.complete')}</Button>
               </>
             )}
           </div>
@@ -94,21 +96,21 @@ export default function JobCard({ job, onUpdate, showActions = true }: { job: an
         {showCompleteModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
             <div className="glass rounded-xl p-6 w-full max-w-md">
-              <h3 className="text-lg font-semibold mb-4">Complete Job</h3>
+              <h3 className="text-lg font-semibold mb-4">{t('job.completeTitle')}</h3>
               <div className="space-y-4">
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Upload Completion Photo</label>
+                  <label className="text-sm font-medium mb-2 block">{t('job.proofPhoto')}</label>
                   <input type="file" accept="image/*" onChange={e => setProofFile((e.target.files && e.target.files[0]) || null)} />
                 </div>
                 <div>
-                  <label className="text-sm font-medium mb-2 flex items-center gap-1"><KeyRound className="w-4 h-4" />Completion code</label>
-                  <input className="w-full bg-transparent border border-white/20 rounded-lg px-3 py-2 tracking-widest" inputMode="numeric" maxLength={6} placeholder="6-digit code from the customer" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} />
-                  <p className="text-xs text-muted-foreground mt-1">Ask the customer for the code shown with this job in their app.</p>
+                  <label className="text-sm font-medium mb-2 flex items-center gap-1"><KeyRound className="w-4 h-4" />{t('job.code')}</label>
+                  <input className="w-full bg-transparent border border-white/20 rounded-lg px-3 py-2 tracking-widest" inputMode="numeric" maxLength={6} placeholder={t('job.codePlaceholder')} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} />
+                  <p className="text-xs text-muted-foreground mt-1">{t('job.codeHint')}</p>
                 </div>
                 {completeError && <p className="text-sm text-red-500">{completeError}</p>}
                 <div className="flex justify-end gap-2 pt-2">
-                  <Button variant="outline" onClick={() => setShowCompleteModal(false)}>Cancel</Button>
-                  <Button variant="gradient" onClick={completeJob} disabled={completing || !proofFile || otp.length !== 6}><CheckCircle className="w-4 h-4 mr-1" />Complete</Button>
+                  <Button variant="outline" onClick={() => setShowCompleteModal(false)}>{t('common.cancel')}</Button>
+                  <Button variant="gradient" onClick={completeJob} disabled={completing || !proofFile || otp.length !== 6}><CheckCircle className="w-4 h-4 mr-1" />{t('job.complete')}</Button>
                 </div>
               </div>
             </div>

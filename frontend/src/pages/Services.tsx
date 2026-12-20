@@ -6,6 +6,7 @@ import { Search, Star, CheckCircle, Briefcase, MapPin } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../lib/auth';
+import { useI18n } from '../lib/i18n';
 
 interface Category {
   id: number;
@@ -45,9 +46,10 @@ export function renderStars(rating: number, size = 'w-4 h-4') {
 /** Where "post a job" should send the visitor, depending on who is signed in. */
 export function usePostJobLink(): { to: string; label: string } {
   const { user } = useAuth();
-  if (!user) return { to: '/register', label: 'Sign up to post a job' };
-  if (user.role === 'CLIENT' || user.role === 'ADMIN') return { to: '/client', label: 'Post a job' };
-  return { to: '/worker', label: 'Go to your dashboard' };
+  const { t } = useI18n();
+  if (!user) return { to: '/register', label: t('postJob.signup') };
+  if (user.role === 'CLIENT' || user.role === 'ADMIN') return { to: '/client', label: t('client.postJob') };
+  return { to: '/worker', label: t('postJob.dashboard') };
 }
 
 /**
@@ -56,6 +58,7 @@ export function usePostJobLink(): { to: string; label: string } {
  * "post a job".
  */
 const Services: React.FC = () => {
+  const { t } = useI18n();
   const [workers, setWorkers] = useState<PublicWorker[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,10 +137,10 @@ const Services: React.FC = () => {
           className="text-center mb-12"
         >
           <h1 className="text-4xl md:text-5xl font-bold mb-4 gradient-text">
-            Find Professional Services
+            {t('services.title')}
           </h1>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Browse verified workers, then post a job: workers near you can accept it.
+            {t('services.subtitle')}
           </p>
           <div className="mt-6">
             <Link to={postJob.to}>
@@ -160,7 +163,7 @@ const Services: React.FC = () => {
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
               <Input
                 type="text"
-                placeholder="Search by name or skill..."
+                placeholder={t('services.search')}
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 className="pl-10"
@@ -171,7 +174,7 @@ const Services: React.FC = () => {
               onChange={e => setSelectedCategory(e.target.value)}
               className="px-4 py-2 rounded-lg border border-input bg-background"
             >
-              <option value="All">All categories</option>
+              <option value="All">{t('services.allCategories')}</option>
               {categories.map(c => (
                 <option key={c.id} value={c.name}>{c.name}</option>
               ))}

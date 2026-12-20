@@ -1,13 +1,23 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, User, Phone, MapPin, ArrowRight, CheckCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n';
+import type { MessageKey } from '../../lib/messages';
 import axios from 'axios';
 
+const benefits: Record<'CLIENT' | 'WORKER', MessageKey[]> = {
+  CLIENT: ['register.client.b1', 'register.client.b2', 'register.client.b3', 'register.client.b4'],
+  WORKER: ['register.worker.b1', 'register.worker.b2', 'register.worker.b3', 'register.worker.b4'],
+};
+
 const Register: React.FC = () => {
+  const { t } = useI18n();
+  // /register?role=WORKER opens with "Provide services" chosen (linked from the home page).
+  const [searchParams] = useSearchParams();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -15,7 +25,7 @@ const Register: React.FC = () => {
     confirmPassword: '',
     phone: '',
     address: '',
-    role: 'CLIENT' as 'CLIENT' | 'WORKER'
+    role: (searchParams.get('role') === 'WORKER' ? 'WORKER' : 'CLIENT') as 'CLIENT' | 'WORKER'
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -31,7 +41,7 @@ const Register: React.FC = () => {
     setError('');
 
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('register.mismatch'));
       setLoading(false);
       return;
     }
@@ -49,25 +59,10 @@ const Register: React.FC = () => {
       await login(formData.email.trim(), formData.password);
       navigate(formData.role === 'WORKER' ? '/worker' : '/client');
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Registration failed. Please try again.');
+      setError(err?.response?.data?.message || t('register.failed'));
     } finally {
       setLoading(false);
     }
-  };
-
-  const benefits = {
-    CLIENT: [
-      'Find verified professionals',
-      'Secure payment system',
-      'Real-time tracking',
-      'Quality guarantee'
-    ],
-    WORKER: [
-      'Earn more money',
-      'Flexible schedule',
-      'Verified clients',
-      'Secure payments'
-    ]
   };
 
   return (
@@ -85,10 +80,10 @@ const Register: React.FC = () => {
           className="text-center mb-8"
         >
           <div className="w-16 h-16 gradient-bg rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <span className="text-white font-bold text-2xl">R</span>
+            <span className="text-white font-bold text-2xl">G</span>
       </div>
-          <h1 className="text-3xl font-bold gradient-text mb-2">Join Rural Services</h1>
-          <p className="text-muted-foreground">Create your account and get started</p>
+          <h1 className="text-3xl font-bold gradient-text mb-2">{t('register.title')}</h1>
+          <p className="text-muted-foreground">{t('register.subtitle')}</p>
         </motion.div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -99,7 +94,7 @@ const Register: React.FC = () => {
             transition={{ delay: 0.3 }}
             className="glass rounded-2xl p-8"
           >
-            <h2 className="text-2xl font-semibold mb-6">Create Account</h2>
+            <h2 className="text-2xl font-semibold mb-6">{t('register.formTitle')}</h2>
             
             <form onSubmit={handleSubmit} className="space-y-6">
               {error && (
@@ -114,7 +109,7 @@ const Register: React.FC = () => {
 
               {/* Role Selection */}
               <div>
-                <label className="text-sm font-medium mb-3 block">I want to</label>
+                <label className="text-sm font-medium mb-3 block">{t('register.role')}</label>
                 <div className="grid grid-cols-2 gap-3">
         <button 
           type="button"
@@ -126,8 +121,8 @@ const Register: React.FC = () => {
                     }`}
                   >
                     <div className="text-center">
-                      <div className="text-lg font-medium mb-1">Hire Services</div>
-                      <div className="text-xs text-muted-foreground">Find professionals</div>
+                      <div className="text-lg font-medium mb-1">{t('register.hire')}</div>
+                      <div className="text-xs text-muted-foreground">{t('register.hireHint')}</div>
       </div>
         </button>
         <button 
@@ -140,8 +135,8 @@ const Register: React.FC = () => {
                     }`}
                   >
                     <div className="text-center">
-                      <div className="text-lg font-medium mb-1">Provide Services</div>
-                      <div className="text-xs text-muted-foreground">Earn money</div>
+                      <div className="text-lg font-medium mb-1">{t('register.provide')}</div>
+                      <div className="text-xs text-muted-foreground">{t('register.provideHint')}</div>
                     </div>
         </button>
       </div>
@@ -149,12 +144,12 @@ const Register: React.FC = () => {
 
               {/* Name */}
           <div>
-                <label className="text-sm font-medium mb-2 block">Full Name</label>
+                <label className="text-sm font-medium mb-2 block">{t('register.name')}</label>
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type="text"
-                    placeholder="Enter your full name"
+                    placeholder={t('register.namePlaceholder')}
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="pl-10"
@@ -165,12 +160,12 @@ const Register: React.FC = () => {
           
               {/* Email */}
           <div>
-                <label className="text-sm font-medium mb-2 block">Email</label>
+                <label className="text-sm font-medium mb-2 block">{t('common.email')}</label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type="email"
-                    placeholder="Enter your email"
+                    placeholder={t('common.emailPlaceholder')}
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     className="pl-10"
@@ -181,12 +176,12 @@ const Register: React.FC = () => {
           
               {/* Phone */}
           <div>
-                <label className="text-sm font-medium mb-2 block">Phone Number</label>
+                <label className="text-sm font-medium mb-2 block">{t('common.phone')}</label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type="tel"
-                    placeholder="Enter your phone number"
+                    placeholder={t('common.phonePlaceholder')}
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     className="pl-10"
@@ -197,12 +192,12 @@ const Register: React.FC = () => {
           
               {/* Address */}
           <div>
-                <label className="text-sm font-medium mb-2 block">Address</label>
+                <label className="text-sm font-medium mb-2 block">{t('register.address')}</label>
                 <div className="relative">
                   <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type="text"
-                    placeholder="Enter your address"
+                    placeholder={t('register.addressPlaceholder')}
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     className="pl-10"
@@ -213,12 +208,12 @@ const Register: React.FC = () => {
       
               {/* Password */}
       <div>
-                <label className="text-sm font-medium mb-2 block">Password</label>
+                <label className="text-sm font-medium mb-2 block">{t('common.password')}</label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Create a password"
+                    placeholder={t('register.passwordPlaceholder')}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     className="pl-10 pr-10"
@@ -227,6 +222,7 @@ const Register: React.FC = () => {
       <button 
         type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={t('common.showPassword')}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"
       >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -236,12 +232,12 @@ const Register: React.FC = () => {
 
               {/* Confirm Password */}
               <div>
-                <label className="text-sm font-medium mb-2 block">Confirm Password</label>
+                <label className="text-sm font-medium mb-2 block">{t('register.confirm')}</label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
                   <Input
                     type={showConfirmPassword ? 'text' : 'password'}
-                    placeholder="Confirm your password"
+                    placeholder={t('register.confirmPlaceholder')}
                     value={formData.confirmPassword}
                     onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                     className="pl-10 pr-10"
@@ -250,6 +246,7 @@ const Register: React.FC = () => {
         <button 
           type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={t('common.showPassword')}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -263,16 +260,16 @@ const Register: React.FC = () => {
                 className="w-full"
                 disabled={loading}
               >
-                {loading ? 'Creating Account...' : 'Create Account'}
+                {loading ? t('register.submitting') : t('register.formTitle')}
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </form>
 
             <div className="mt-6 text-center">
               <p className="text-sm text-muted-foreground">
-                Already have an account?{' '}
+                {t('register.haveAccount')}{' '}
                 <Link to="/login" className="text-primary hover:underline font-medium">
-                  Sign in
+                  {t('nav.login')}
                 </Link>
               </p>
             </div>
@@ -286,7 +283,7 @@ const Register: React.FC = () => {
             className="glass rounded-2xl p-8"
           >
             <h2 className="text-2xl font-semibold mb-6">
-              Why join as a {formData.role === 'CLIENT' ? 'Client' : 'Worker'}?
+              {t(formData.role === 'CLIENT' ? 'register.whyClient' : 'register.whyWorker')}
             </h2>
             
             <div className="space-y-4">
@@ -301,18 +298,15 @@ const Register: React.FC = () => {
                   <div className="w-8 h-8 bg-primary/20 rounded-full flex items-center justify-center">
                     <CheckCircle className="w-5 h-5 text-primary" />
                   </div>
-                  <span className="text-muted-foreground">{benefit}</span>
+                  <span className="text-muted-foreground">{t(benefit)}</span>
                 </motion.div>
               ))}
             </div>
 
             <div className="mt-8 p-6 bg-primary/10 rounded-xl">
-              <h3 className="font-semibold mb-2">Join thousands of users</h3>
+              <h3 className="font-semibold mb-2">{t('register.nextStep')}</h3>
               <p className="text-sm text-muted-foreground">
-                {formData.role === 'CLIENT' 
-                  ? 'Find reliable professionals for all your needs'
-                  : 'Start earning by providing your services'
-                }
+                {t(formData.role === 'CLIENT' ? 'register.client.next' : 'register.worker.next')}
               </p>
             </div>
           </motion.div>

@@ -17,6 +17,8 @@ import axios from 'axios'
 import ClientJobActions, { GatewayInfo, PaymentInfo } from '../../components/ClientJobActions'
 import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../lib/auth'
+import { useI18n } from '../../lib/i18n'
+import type { MessageKey } from '../../lib/messages'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
@@ -36,6 +38,7 @@ type Job = {
 
 export default function ClientDashboard() {
   const { user } = useAuth()
+  const { t } = useI18n()
   useWebSocket(user ? String(user.id) : undefined)
   const [jobCategories, setJobCategories] = useState<any>({})
   const [jobs, setJobs] = useState<Job[]>([])
@@ -76,10 +79,10 @@ export default function ClientDashboard() {
   }
 
   const captureLocation = () => {
-    if (!navigator.geolocation) return alert('Geolocation not supported')
+    if (!navigator.geolocation) return alert(t('client.noGeolocation'))
     navigator.geolocation.getCurrentPosition(pos => {
       setForm(f => ({ ...f, locationLat: String(pos.coords.latitude), locationLng: String(pos.coords.longitude) }))
-    }, () => alert('Failed to get location'))
+    }, () => alert(t('client.locationFailed')))
   }
 
   const uploadImages = async (jobId?: number) => {
@@ -137,17 +140,14 @@ export default function ClientDashboard() {
       setShowCustom(false)
       setShowJobForm(false)
       setUrgent(false)
+      const count = created.alertedWorkers || 0
       setPostedNote(created.urgent
-        ? (created.alertedWorkers
-            ? `Instant Hire: ${created.alertedWorkers} available ${created.alertedWorkers === 1 ? 'worker' : 'workers'} nearby ${created.alertedWorkers === 1 ? 'was' : 'were'} alerted.`
-            : 'Your job is posted as urgent, but no available verified worker covers that location right now.')
-        : created.alertedWorkers
-          ? `Job posted. ${created.alertedWorkers} nearby ${created.alertedWorkers === 1 ? 'worker was' : 'workers were'} notified.`
-          : 'Job posted.')
+        ? (count ? t(count === 1 ? 'client.alerted.one' : 'client.alerted.other', { count }) : t('client.alertedNone'))
+        : (count ? t(count === 1 ? 'client.notified.one' : 'client.notified.other', { count }) : t('client.posted')))
     } catch (e: any) {
       const data = e?.response?.data
       const message = typeof data === 'string' ? data : data?.error || data?.message
-      alert(message || 'Failed to post job. Make sure you are logged in.')
+      alert(message || t('client.postFailed'))
     } finally {
       setLoading(false)
     }
@@ -183,8 +183,8 @@ export default function ClientDashboard() {
           className="flex items-center justify-between mb-8"
         >
           <div>
-            <h1 className="text-3xl font-bold gradient-text mb-2">Client Dashboard</h1>
-            <p className="text-muted-foreground">Manage your jobs and find professionals</p>
+            <h1 className="text-3xl font-bold gradient-text mb-2">{t('client.title')}</h1>
+            <p className="text-muted-foreground">{t('client.subtitle')}</p>
           </div>
           <Button
             variant="gradient"
@@ -192,7 +192,7 @@ export default function ClientDashboard() {
             className="flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            Post New Job
+            {t('client.postJob')}
           </Button>
         </motion.div>
 
@@ -204,12 +204,12 @@ export default function ClientDashboard() {
               animate={{ opacity: 1, x: 0 }}
               className="glass rounded-2xl p-6 sticky top-24"
             >
-              <h2 className="text-xl font-semibold mb-6">Post a Job</h2>
+              <h2 className="text-xl font-semibold mb-6">{t('client.postJob')}</h2>
               
               <div className="space-y-6">
                 {/* Job Category Selection */}
                 <div>
-                  <label className="text-sm font-medium mb-3 block">Select Job Type</label>
+                  <label className="text-sm font-medium mb-3 block">{t('client.jobType')}</label>
                   <div className="space-y-3">
                     {Object.entries(jobCategories).map(([category, jobs]: [string, any]) => (
                       <div key={category} className="border border-white/20 rounded-lg p-3">
@@ -239,15 +239,15 @@ export default function ClientDashboard() {
                     onClick={() => setShowCustom(!showCustom)}
                     className="text-sm text-primary underline mt-2"
                   >
-                    {showCustom ? 'Choose from categories' : 'Enter custom job description'}
+                    {showCustom ? t('client.fromList') : t('client.custom')}
                   </button>
                 </div>
 
                 {showCustom ? (
                   <div>
-                    <label className="text-sm font-medium mb-2 block">Custom Job Description</label>
+                    <label className="text-sm font-medium mb-2 block">{t('client.customLabel')}</label>
                     <Input 
-                      placeholder="Describe your job requirement" 
+                      placeholder={t('client.customPlaceholder')} 
                       value={form.customJob} 
                       onChange={e => setForm({ ...form, customJob: e.target.value })} 
                     />
@@ -255,15 +255,15 @@ export default function ClientDashboard() {
                 ) : (
                   form.selectedCategory && (
                     <div className="text-sm text-green-500 bg-green-500/10 p-3 rounded-lg">
-                      ✅ Selected: {form.selectedCategory}
+                      ✅ {t('client.selected', { job: form.selectedCategory })}
                     </div>
                   )
                 )}
 
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Additional Details</label>
+                  <label className="text-sm font-medium mb-2 block">{t('client.details')}</label>
                   <textarea 
-                    placeholder="Provide more details about the job" 
+                    placeholder={t('client.detailsPlaceholder')} 
                     value={form.description} 
                     onChange={e => setForm({ ...form, description: e.target.value })} 
                     rows={3}
@@ -272,9 +272,9 @@ export default function ClientDashboard() {
                 </div>
                 
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Budget (₹)</label>
+                  <label className="text-sm font-medium mb-2 block">{t('client.budget')}</label>
                   <Input 
-                    placeholder="Enter your budget" 
+                    placeholder={t('client.budgetPlaceholder')} 
                     type="number"
                     value={form.budget} 
                     onChange={e => setForm({ ...form, budget: e.target.value })} 
@@ -282,9 +282,9 @@ export default function ClientDashboard() {
                 </div>
                 
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Address/Location</label>
+                  <label className="text-sm font-medium mb-2 block">{t('client.address')}</label>
                   <Input 
-                    placeholder="Enter job location" 
+                    placeholder={t('client.addressPlaceholder')} 
                     value={form.address} 
                     onChange={e => setForm({ ...form, address: e.target.value })} 
                   />
@@ -292,7 +292,7 @@ export default function ClientDashboard() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-sm font-medium mb-2 block">Latitude</label>
+                    <label className="text-sm font-medium mb-2 block">{t('client.latitude')}</label>
                     <Input 
                       placeholder="e.g., 12.9716" 
                       value={form.locationLat} 
@@ -300,7 +300,7 @@ export default function ClientDashboard() {
                     />
                   </div>
                   <div>
-                    <label className="text-sm font-medium mb-2 block">Longitude</label>
+                    <label className="text-sm font-medium mb-2 block">{t('client.longitude')}</label>
                     <Input 
                       placeholder="e.g., 77.5946" 
                       value={form.locationLng} 
@@ -308,20 +308,20 @@ export default function ClientDashboard() {
                     />
                   </div>
                 </div>
-                <Button variant="outline" onClick={captureLocation} className="w-full">Use Current Location</Button>
+                <Button variant="outline" onClick={captureLocation} className="w-full">{t('client.useLocation')}</Button>
 
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1" checked={urgent} onChange={e => setUrgent(e.target.checked)} />
                   <span>
-                    <span className="font-medium">Urgent: Instant Hire</span>
+                    <span className="font-medium">{t('client.urgent')}</span>
                     <span className="block text-xs text-muted-foreground">
-                      Alert available verified workers near the job right now. Set the job's location above.
+                      {t('client.urgentHint')}
                     </span>
                   </span>
                 </label>
 
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Preferred Date & Time</label>
+                  <label className="text-sm font-medium mb-2 block">{t('client.when')}</label>
                   <Input 
                     type="datetime-local"
                     value={form.scheduledAt}
@@ -330,7 +330,7 @@ export default function ClientDashboard() {
                 </div>
 
                 <div>
-                  <label className="text-sm font-medium mb-2 block">Upload Images</label>
+                  <label className="text-sm font-medium mb-2 block">{t('client.images')}</label>
                   <input
                     type="file"
                     accept="image/*"
@@ -346,7 +346,7 @@ export default function ClientDashboard() {
                   disabled={!form.selectedCategory && !form.customJob || loading}
                   className="w-full"
                 >
-                  {loading ? 'Posting...' : 'Post Job'}
+                  {loading ? t('client.posting') : t('client.submit')}
                 </Button>
               </div>
             </motion.div>
@@ -358,7 +358,7 @@ export default function ClientDashboard() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
             >
-              <h2 className="text-xl font-semibold mb-6">My Jobs</h2>
+              <h2 className="text-xl font-semibold mb-6">{t('client.myJobs')}</h2>
               {postedNote && <p className="text-sm text-green-500 -mt-4 mb-4">{postedNote}</p>}
               
               <div className="space-y-4">
@@ -377,7 +377,7 @@ export default function ClientDashboard() {
                           <h3 className="text-lg font-semibold">{job.title}</h3>
                           <span className={`px-2 py-1 rounded-full text-xs font-medium flex items-center gap-1 ${getStatusColor(job.status)}`}>
                             {getStatusIcon(job.status)}
-                            {job.status.replace('_', ' ')}
+                            {t(`status.${job.status}` as MessageKey)}
                           </span>
                         </div>
                         
@@ -434,16 +434,16 @@ export default function ClientDashboard() {
                     className="text-center py-12"
                   >
                     <div className="text-6xl mb-4">📋</div>
-                    <h3 className="text-xl font-semibold mb-2">No jobs posted yet</h3>
+                    <h3 className="text-xl font-semibold mb-2">{t('client.noJobs')}</h3>
                     <p className="text-muted-foreground mb-4">
-                      Post your first job to get started!
+                      {t('client.noJobsHint')}
                     </p>
                     <Button
                       variant="gradient"
                       onClick={() => setShowJobForm(true)}
                     >
                       <Plus className="w-4 h-4 mr-2" />
-                      Post Your First Job
+                      {t('client.postJob')}
                     </Button>
                   </motion.div>
                 )}
@@ -459,6 +459,7 @@ export default function ClientDashboard() {
 // Shown to the client while a job is in progress. The worker needs this code to mark
 // the job complete, so the client only hands it over once they are happy with the work.
 function CompletionCode({ jobId }: { jobId: number }) {
+  const { t } = useI18n()
   const [code, setCode] = useState<string | null>(null)
   const [error, setError] = useState('')
 
@@ -468,7 +469,7 @@ function CompletionCode({ jobId }: { jobId: number }) {
       const res = await axios.get(`/api/jobs/${jobId}/completion-code`)
       setCode(res.data.code)
     } catch (e: any) {
-      setError(e?.response?.data?.error || 'Could not load the completion code.')
+      setError(e?.response?.data?.error || t('client.codeFailed'))
     }
   }
 
@@ -476,11 +477,11 @@ function CompletionCode({ jobId }: { jobId: number }) {
     <div className="mt-3 text-sm">
       {code ? (
         <p>
-          Completion code: <span className="font-mono font-semibold tracking-widest">{code}</span>
-          <span className="block text-xs text-muted-foreground">Give this to the worker only when the job is done.</span>
+          {t('job.code')}: <span className="font-mono font-semibold tracking-widest">{code}</span>
+          <span className="block text-xs text-muted-foreground">{t('client.codeHint')}</span>
         </p>
       ) : (
-        <Button variant="outline" size="sm" onClick={reveal}>Show completion code</Button>
+        <Button variant="outline" size="sm" onClick={reveal}>{t('client.showCode')}</Button>
       )}
       {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
     </div>
